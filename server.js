@@ -9,11 +9,12 @@ app.get('/', (req, res) => {
     res.status(200).send('API IsA Online');
 });
 
-// CHAVE DO GOOGLE STUDIO AQUI (Mantenha as aspas simples)
+// Chave da API do Google configurada nas variáveis de ambiente do Render
 const API_KEY = process.env.GEMINI_API_KEY;
 
 app.post('/api/chat', async (req, res) => {
   const userMessage = req.body.message;
+  const siteLanguage = req.body.siteLanguage || 'pt'; // Captura o idioma selecionado no site
 
   // "Cérebro" IsA
   const promptSistema = `
@@ -24,11 +25,11 @@ app.post('/api/chat', async (req, res) => {
     Serviços: Fullstack, BI, Automação, Dados. (Mencione apenas se o usuário perguntar).
     Como Agendar: Indique o envio de e-mail para isabellactlemess@gmail.com com sugestão de dia/horário.
     Preços: Sob consulta, definidos apenas após a reunião de alinhamento inicial.
-    Idioma: Responda SEMPRE no mesmo idioma em que o usuário enviar a mensagem (Português, Inglês ou Espanhol).
+    Idioma: Responda SEMPRE no idioma "${siteLanguage}" (Português, Inglês ou Espanhol).
   `;
 
   try {
-   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${API_KEY}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -53,4 +54,5 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;app.listen(PORT, () => console.log('Backend a rodar na porta ' + PORT));
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log('Backend a rodar na porta ' + PORT));
