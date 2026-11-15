@@ -5,6 +5,10 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+app.get('/', (req, res) => {
+    res.status(200).send('API IsA Online');
+});
+
 // CHAVE DO GOOGLE STUDIO AQUI (Mantenha as aspas simples)
 const API_KEY = process.env.GEMINI_API_KEY;
 
