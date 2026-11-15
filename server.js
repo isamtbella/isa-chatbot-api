@@ -37,6 +37,7 @@ app.post('/api/chat', async (req, res) => {
     });
 
     const data = await response.json();
+    console.log("RESPOSTA DO GOOGLE:", JSON.stringify(data, null, 2));
     const botReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Desculpe, ocorreu um erro ao gerar a resposta.";
     res.json({ reply: botReply });
 
