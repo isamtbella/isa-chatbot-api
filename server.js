@@ -2,8 +2,28 @@ const express = require('express');
 const cors = require('cors');
 const app = express();
 
-app.use(cors());
+// Só o portfólio pode chamar a API pelo navegador (dá pra acrescentar outros no Render, separados por vírgula)
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://isamtbella.github.io')
+  .split(',').map(s => s.trim()).filter(Boolean);
+app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: '50kb' }));
+
+// Limite simples de mensagens por IP, para ninguém gastar a cota do Gemini
+app.set('trust proxy', 1); // o Render fica atrás de um proxy
+const LIMITE_POR_MINUTO = Number(process.env.RATE_LIMIT_PER_MIN) || 15;
+const acessos = new Map();
+function limitaRequisicoes(req, res, next) {
+  const agora = Date.now();
+  const ip = req.ip;
+  const recentes = (acessos.get(ip) || []).filter(t => agora - t < 60 * 1000);
+  if (recentes.length >= LIMITE_POR_MINUTO) {
+    return res.status(429).json({ ok: false, reply: 'Muitas mensagens em pouco tempo. Aguarde um minutinho e tente de novo.' });
+  }
+  recentes.push(agora);
+  acessos.set(ip, recentes);
+  if (acessos.size > 5000) acessos.clear(); // evita crescer sem limite
+  next();
+}
 
 app.get('/', (req, res) => {
     res.status(200).send('API IsA Online');
@@ -81,7 +101,7 @@ const FALHA = {
   es: 'Estoy con una inestabilidad ahora. Inténtalo de nuevo en unos instantes o escribe a isabellactlemess@gmail.com.'
 };
 
-app.post('/api/chat', async (req, res) => {
+app.post('/api/chat', limitaRequisicoes, async (req, res) => {
   const userMessage = String(req.body.message || '').slice(0, 500);
   const siteLanguage = ['pt', 'en', 'es'].includes(req.body.siteLanguage) ? req.body.siteLanguage : 'pt';
   const idiomas = { pt: 'português do Brasil', en: 'inglês', es: 'espanhol' };
