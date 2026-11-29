@@ -12,12 +12,18 @@ app.use(express.json({ limit: '50kb' }));
 app.set('trust proxy', 1); // o Render fica atrás de um proxy
 const LIMITE_POR_MINUTO = Number(process.env.RATE_LIMIT_PER_MIN) || 15;
 const acessos = new Map();
+const LIMITE_MSG = {
+  pt: 'Muitas mensagens em pouco tempo. Aguarde um minutinho e tente de novo.',
+  en: 'Too many messages in a short time. Please wait a minute and try again.',
+  es: 'Demasiados mensajes en poco tiempo. Espera un minuto y vuelve a intentarlo.'
+};
 function limitaRequisicoes(req, res, next) {
   const agora = Date.now();
   const ip = req.ip;
   const recentes = (acessos.get(ip) || []).filter(t => agora - t < 60 * 1000);
   if (recentes.length >= LIMITE_POR_MINUTO) {
-    return res.status(429).json({ ok: false, reply: 'Muitas mensagens em pouco tempo. Aguarde um minutinho e tente de novo.' });
+    const lang = ['pt', 'en', 'es'].includes(req.body?.siteLanguage) ? req.body.siteLanguage : 'pt';
+    return res.status(429).json({ ok: false, reply: LIMITE_MSG[lang] });
   }
   recentes.push(agora);
   acessos.set(ip, recentes);
