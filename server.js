@@ -85,12 +85,19 @@ app.get('/health', async (req, res) => {
 // CHAMADA AO GEMINI
 // ==========================================
 async function callGemini(model, payload) {
-  const r = await fetch(`${GEMINI_URL}/${model}:generateContent?key=${API_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000)
-  });
+  let r;
+  try {
+    r = await fetch(`${GEMINI_URL}/${model}:generateContent?key=${API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      // Se o modelo demorar demais, desiste dele e passa para o próximo
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (e) {
+    // Tempo esgotado ou falha de rede: não derruba o chat, só marca erro neste modelo
+    return { status: 0, text: '', error: e.name === 'TimeoutError' ? 'tempo esgotado (15s)' : e.message };
+  }
   const data = await r.json().catch(() => ({}));
   const cand = data.candidates?.[0];
   // Ignora as partes de "pensamento" e junta só o texto da resposta
