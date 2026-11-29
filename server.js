@@ -184,7 +184,12 @@ app.post('/api/chat', limitaRequisicoes, async (req, res) => {
           payload = { ...payload, generationConfig: { temperature: 0.8, maxOutputTokens: 2048 } };
           continue;
         }
-        // Modelo lotado (503), limite (429) ou outro erro: pula direto pro próximo modelo, sem esperar
+        if (r.status === 503 && tentativa === 1) {
+          // Modelo lotado: espera um pouco e tenta o mesmo modelo mais uma vez antes de pular
+          await sleep(1500);
+          continue;
+        }
+        // Limite (429) ou outro erro: pula direto pro próximo modelo
         break;
       }
     }
