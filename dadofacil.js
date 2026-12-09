@@ -62,8 +62,45 @@ const TEMAS_LISTA = TEMAS.map(t => `${t.nome} (${SITE}${t.pagina})`).join('; ');
 
 const semAcento = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// ---------- cidades: índice montado dos arquivos de desastres (traz quase todos os municípios) ----------
+let indiceCidades = { em: 0, mapa: new Map() };
+async function carregarCidades() {
+  if (indiceCidades.mapa.size && Date.now() - indiceCidades.em < 24 * 3600 * 1000) return indiceCidades.mapa;
+  const mapa = new Map();
+  await Promise.all(ESTADOS.map(async e => {
+    const d = await baixar(`desastres/uf/${e[0]}.json`);
+    for (const m of d?.municipios || []) {
+      const chave = semAcento(m.nome).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!mapa.has(chave)) mapa.set(chave, []);
+      mapa.get(chave).push({ codigo: m.codigo, nome: m.nome, uf: e[0] });
+    }
+  }));
+  if (mapa.size) indiceCidades = { em: Date.now(), mapa };
+  return mapa;
+}
+
+// Nomes de cidade que também são palavras comuns ("chuva na serra"): só valem com o estado junto, pela página
+const NOMES_COMUNS = new Set(['serra', 'bonito', 'central', 'planalto', 'barra', 'campos', 'alegre', 'aurora', 'triunfo',
+  'uniao', 'progresso', 'liberdade', 'paraiso', 'cristal', 'ouro', 'prata', 'amparo', 'castelo', 'esperanca', 'brasil',
+  'estrela', 'jardim', 'lagoa', 'colina', 'cachoeira', 'ipe', 'carmo', 'luz', 'agua boa', 'boa vista do sul']);
+
+/** Cidade citada depois de "em", "de", "no", "na"... (evita confundir com palavras comuns: Serra, Bonito, Central). */
+function acharCidade(pergunta, mapa, ufPreferida) {
+  const p = ` ${semAcento(pergunta).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ')} `;
+  let melhor = null;
+  for (const [nome, lista] of mapa) {
+    if (nome.length < 3 || (melhor && nome.length <= melhor.nome.length)) continue;
+    if (NOMES_COMUNS.has(nome) && !lista.some(c => c.uf === ufPreferida)) continue;
+    if (!new RegExp(` (em|de|no|na|do|da|para|pra|sobre) ${nome} `).test(p)) continue;
+    melhor = { nome, lista };
+  }
+  if (!melhor) return null;
+  const escolhida = melhor.lista.find(c => c.uf === ufPreferida) || melhor.lista[0];
+  return { ...escolhida, homonimas: melhor.lista.length > 1 ? melhor.lista.map(c => c.uf) : null };
+}
+
 /** Estado e capital citados na pergunta (ou o estado que a página mandou). */
-function acharLugar(pergunta, ufPagina) {
+function acharLugarSimples(pergunta, ufPagina) {
   const p = ` ${semAcento(pergunta).replace(/[^a-z0-9 ]/g, ' ')} `;
   // capitais primeiro (nome mais longo primeiro: "rio de janeiro" antes de "rio branco" não importa, mas "sao paulo" sim)
   const porCapital = [...ESTADOS].sort((a, b) => b[3].length - a[3].length)
@@ -77,6 +114,20 @@ function acharLugar(pergunta, ufPagina) {
   if (sigla) return { estado: ESTADOS.find(e => e[0] === sigla), capital: false };
   const pagina = ESTADOS.find(e => e[0] === ufPagina);
   return pagina ? { estado: pagina, capital: false, daPagina: true } : null;
+}
+
+/** Lugar da pergunta: capital, outra cidade, estado ou o estado escolhido no site. */
+async function acharLugar(pergunta, ufPagina) {
+  const simples = acharLugarSimples(pergunta, ufPagina);
+  if (simples && !simples.daPagina && simples.capital) return simples;
+  const ufMencionada = simples && !simples.daPagina ? simples.estado[0] : ufPagina;
+  const cidade = acharCidade(pergunta, await carregarCidades(), ufMencionada);
+  if (cidade) {
+    const estado = ESTADOS.find(e => e[0] === cidade.uf);
+    if (estado[4] === cidade.codigo) return { estado, capital: true };
+    return { estado, capital: false, cidade };
+  }
+  return simples;
 }
 
 function acharTemas(pergunta) {
@@ -144,9 +195,11 @@ async function montarContexto(temas, lugar) {
     if (tema.pagina === '/meio-ambiente/desastres/' && lugar) {
       const uf = await baixar(`desastres/uf/${lugar.estado[0]}.json`);
       if (uf) {
-        const cap = uf.municipios?.find(m => m.codigo === lugar.estado[4]);
-        partes.push(`### Enchentes e secas em ${lugar.estado[1]} | página: ${SITE}${tema.pagina}\n` +
-          JSON.stringify({ anos_recentes: uf.anos_recentes, estado: { ...uf.estado, serie: uf.estado?.serie?.slice(-10) }, capital: cap }));
+        const codigo = lugar.cidade?.codigo || lugar.estado[4];
+        const cidade = uf.municipios?.find(m => m.codigo === codigo);
+        partes.push(`### Enchentes e secas em ${lugar.estado[1]} | página: ${SITE}${tema.pagina} (escolher o estado e a cidade)\n` +
+          JSON.stringify({ anos_recentes: uf.anos_recentes, ano_inicio_base: uf.ano_inicio, estado: { ...uf.estado, serie: uf.estado?.serie?.slice(-10) },
+            [lugar.cidade ? 'cidade' : 'capital']: cidade || `sem registros de desastre na base para ${lugar.cidade?.nome || lugar.estado[3]}` }));
       }
     }
   }
@@ -179,7 +232,7 @@ function criarRotas({ callGemini, models, limitaRequisicoes }) {
       return res.json({ ok: false, resposta: 'O chat atingiu o limite de perguntas de hoje. Volte amanhã, ou veja os dados direto nas páginas do site.' });
     }
 
-    const lugar = acharLugar(pergunta, ufPagina);
+    const lugar = await acharLugar(pergunta, ufPagina);
     const temas = acharTemas(pergunta);
     const contexto = temas.length ? await montarContexto(temas, lugar) : '';
 
@@ -190,14 +243,18 @@ Responda em português do Brasil, em 2 a 4 frases curtas, com palavras do dia a 
 REGRAS
 - Use SOMENTE os números dos DADOS abaixo. Nunca invente, nunca estime e nunca use conhecimento de fora.
 - Diga de quando é o dado (mês, semana ou data que aparece nos DADOS).
-- Se os DADOS não tiverem a resposta (outro lugar, outro tema, cidade que não é capital), diga isso com franqueza
-  e indique a página do site mais próxima.
+- Se os DADOS não tiverem a resposta, diga que o chat não encontrou esse dado e indique a página do site mais próxima.
+  Nunca diga que o site não tem dados de cidades: a página de enchentes e secas tem todas as cidades, a de combustíveis
+  tem as principais, e as de dengue, voos e qualidade do ar têm as capitais.
+- Se a pergunta for sobre uma cidade e os DADOS do tema só tiverem o estado, responda com o estado e deixe isso claro.
 - Termine com o link da página usada, no formato: Veja mais: <endereço>.
 - Não dê opinião política nem conselho médico, jurídico ou financeiro. Em dúvida de saúde, oriente procurar uma unidade de saúde.
 - Se a pergunta não for sobre dados públicos, explique em uma frase o que o site cobre.
 
 Temas do site: ${TEMAS_LISTA}.
-Lugar entendido na pergunta: ${lugar ? `${lugar.estado[1]} (${lugar.estado[0]})${lugar.capital ? `, capital ${lugar.estado[3]}` : ''}${lugar.daPagina ? ' (estado escolhido no site)' : ''}` : 'nenhum (use Brasil)'}.
+Lugar entendido na pergunta: ${!lugar ? 'nenhum (use Brasil)'
+  : lugar.cidade ? `cidade de ${lugar.cidade.nome} (${lugar.estado[0]})${lugar.cidade.homonimas ? `; há cidades com esse nome em ${lugar.cidade.homonimas.join(', ')}: diga qual estado foi usado` : ''}`
+  : `${lugar.estado[1]} (${lugar.estado[0]})${lugar.capital ? `, capital ${lugar.estado[3]}` : ''}${lugar.daPagina ? ' (estado escolhido no site)' : ''}`}.
 
 DADOS
 ${contexto || '(nenhum tema do site reconhecido na pergunta)'}
@@ -229,4 +286,4 @@ ${contexto || '(nenhum tema do site reconhecido na pergunta)'}
   return router;
 }
 
-module.exports = { criarRotas, acharLugar, acharTemas, recortar, montarContexto };
+module.exports = { criarRotas, acharLugar, acharCidade, acharTemas, recortar, montarContexto };

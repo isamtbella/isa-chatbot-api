@@ -56,7 +56,7 @@ node server.js
 ## Pergunte ao Dado Fácil
 
 Rota `POST /api/dado-facil/perguntar` (arquivo `dadofacil.js`), usada pela página https://dado-facil.vercel.app/pergunte/.
-Funciona como um RAG simples: descobre o estado ou a capital e os temas da pergunta, baixa os JSON que o site
+Funciona como um RAG simples: descobre o estado, a capital ou a cidade (índice montado dos arquivos de enchentes e secas, que trazem quase todos os municípios) e os temas da pergunta, baixa os JSON que o site
 já publica, recorta só o pedaço daquele lugar e pede ao Gemini uma resposta usando apenas esses números, com o link da página.
 
 Variáveis no Render:
