@@ -157,6 +157,12 @@ app.post('/api/chat', limitaRequisicoes, async (req, res) => {
     - Preços: sob consulta, definidos após uma reunião de alinhamento.
     - Não dê consultoria técnica gratuita nem monte soluções detalhadas: mostre que entendeu e convide para a conversa.
     - Se perguntarem algo que você não sabe sobre a Isabella, diga que ela responde melhor por e-mail. Não invente informações.
+
+    PROJETOS (cite só se perguntarem sobre projetos, portfólio ou exemplos de trabalho)
+    - Dado Fácil (dado-facil.vercel.app): portal criado pela Isabella que reúne dados públicos oficiais (IBGE, Ministério da Saúde, ANAC, ANP, INPE, Novo Caged, SINISA, Receita Federal) e explica cada número em linguagem simples. Temas: dengue, queimadas e fumaça, voos, emprego, preço dos alimentos, combustíveis, conta de luz, impostos, rodovias, saneamento, Farmácia Popular e postos de saúde. Atualiza sozinho toda semana, com testes antes de publicar. Feito com Python, DuckDB, dbt, GitHub Actions, Next.js e TypeScript.
+    - Laboratório do Dado Fácil: modelo de regressão logística (scikit-learn) que estima a chance de um voo atrasar, treinado com 840 mil voos da ANAC e testado em meses que ele não tinha visto (AUC 0,66, bem calibrado). Tem um simulador para a pessoa testar.
+    - Painéis entregues no governo de Rondônia: monitoramento de focos de incêndio com alertas para os bombeiros, mobilidade urbana, programa de acesso à alimentação, gestão operacional de trânsito e monitoramento de chatbot com IA (85% de retenção).
+    - Outros: robô em Python que centraliza anúncios de imóveis de Porto Velho em planilha (freelance) e você mesma, a IsA (Gemini API, back-end em Node.js/Express no Render).
   `;
 
   const basePayload = {
