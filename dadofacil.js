@@ -1,0 +1,232 @@
+// ==========================================
+// "PERGUNTE AO DADO FÁCIL"
+// Responde perguntas com os números publicados no site Dado Fácil (dado-facil.vercel.app).
+// Funciona como um RAG simples:
+//   1. descobre o lugar (estado ou capital) e os temas da pergunta;
+//   2. busca os arquivos JSON que o site já publica e recorta só o pedaço daquele lugar;
+//   3. manda esse recorte para o Gemini com a instrução de responder SÓ com ele, citando a página.
+// Usa uma chave do Gemini SEPARADA (GEMINI_API_KEY_DADOFACIL), para não gastar a cota da IsA,
+// e um limite de perguntas por dia (DADOFACIL_LIMITE_DIA).
+// ==========================================
+const express = require('express');
+
+const SITE = process.env.DADOFACIL_SITE || 'https://dado-facil.vercel.app';
+const API_KEY = process.env.GEMINI_API_KEY_DADOFACIL;
+const LIMITE_DIA = Number(process.env.DADOFACIL_LIMITE_DIA) || 300;
+const MAX_CONTEXTO = 14000; // caracteres de dados mandados ao modelo
+
+// [sigla, nome, código IBGE do estado, capital, código IBGE da capital, aeroporto da capital (ICAO)]
+const ESTADOS = [
+  ['AC', 'Acre', '12', 'Rio Branco', '1200401', 'SBRB'], ['AL', 'Alagoas', '27', 'Maceió', '2704302', 'SBMO'],
+  ['AP', 'Amapá', '16', 'Macapá', '1600303', 'SBMQ'], ['AM', 'Amazonas', '13', 'Manaus', '1302603', 'SBEG'],
+  ['BA', 'Bahia', '29', 'Salvador', '2927408', 'SBSV'], ['CE', 'Ceará', '23', 'Fortaleza', '2304400', 'SBFZ'],
+  ['DF', 'Distrito Federal', '53', 'Brasília', '5300108', 'SBBR'], ['ES', 'Espírito Santo', '32', 'Vitória', '3205309', 'SBVT'],
+  ['GO', 'Goiás', '52', 'Goiânia', '5208707', 'SBGO'], ['MA', 'Maranhão', '21', 'São Luís', '2111300', 'SBSL'],
+  ['MT', 'Mato Grosso', '51', 'Cuiabá', '5103403', 'SBCY'], ['MS', 'Mato Grosso do Sul', '50', 'Campo Grande', '5002704', 'SBCG'],
+  ['MG', 'Minas Gerais', '31', 'Belo Horizonte', '3106200', 'SBCF'], ['PA', 'Pará', '15', 'Belém', '1501402', 'SBBE'],
+  ['PB', 'Paraíba', '25', 'João Pessoa', '2507507', 'SBJP'], ['PR', 'Paraná', '41', 'Curitiba', '4106902', 'SBCT'],
+  ['PE', 'Pernambuco', '26', 'Recife', '2611606', 'SBRF'], ['PI', 'Piauí', '22', 'Teresina', '2211001', 'SBTE'],
+  ['RJ', 'Rio de Janeiro', '33', 'Rio de Janeiro', '3304557', 'SBGL'], ['RN', 'Rio Grande do Norte', '24', 'Natal', '2408102', 'SBSG'],
+  ['RS', 'Rio Grande do Sul', '43', 'Porto Alegre', '4314902', 'SBPA'], ['RO', 'Rondônia', '11', 'Porto Velho', '1100205', 'SBPV'],
+  ['RR', 'Roraima', '14', 'Boa Vista', '1400100', 'SBBV'], ['SC', 'Santa Catarina', '42', 'Florianópolis', '4205407', 'SBFL'],
+  ['SP', 'São Paulo', '35', 'São Paulo', '3550308', 'SBGR'], ['SE', 'Sergipe', '28', 'Aracaju', '2800308', 'SBAR'],
+  ['TO', 'Tocantins', '17', 'Palmas', '1721000', 'SBPJ'],
+];
+
+// Temas: palavras que indicam o tema, arquivos do site e a página que o usuário deve abrir
+const TEMAS = [
+  { nome: 'Dengue e chikungunya', pagina: '/saude/arboviroses/', palavras: ['dengue', 'chikungunya', 'mosquito', 'aedes', 'arbovirose', 'zika'],
+    arquivos: ['arboviroses/situacao.json', 'laboratorio/dengue.json'] },
+  { nome: 'Queimadas e fumaça', pagina: '/meio-ambiente/queimadas/', palavras: ['queimada', 'fogo', 'foco', 'fumaca', 'incendio', 'qualidade do ar', 'poluicao'],
+    arquivos: ['queimadas/resumo.json', 'queimadas/ar.json', 'laboratorio/queimadas.json'] },
+  { nome: 'Voos', pagina: '/transporte/voos/', palavras: ['voo', 'aviao', 'aeroporto', 'atraso', 'cancelad', 'companhia aerea'],
+    arquivos: ['voos/resumo.json'] },
+  { nome: 'Conta de luz', pagina: '/energia/reservatorios/', palavras: ['luz', 'energia', 'bandeira', 'reservatorio', 'tarifa', 'kwh', 'hidreletric'],
+    arquivos: ['energia/resumo.json', 'laboratorio/bandeira.json'] },
+  { nome: 'Emprego', pagina: '/trabalho/emprego/', palavras: ['emprego', 'vaga', 'caged', 'trabalho', 'contrata', 'demiss', 'carteira assinada'],
+    arquivos: ['emprego/resumo.json'] },
+  { nome: 'Alimentos', pagina: '/alimentacao/precos/', palavras: ['alimento', 'comida', 'mercado', 'feira', 'arroz', 'feijao', 'carne', 'leite', 'cafe', 'cesta'],
+    arquivos: ['alimentos/resumo.json'] },
+  { nome: 'Combustíveis', pagina: '/combustiveis/precos/', palavras: ['gasolina', 'diesel', 'etanol', 'combustivel', 'posto', 'gas de cozinha', 'botijao', 'glp', 'alcool'],
+    arquivos: ['combustiveis/resumo.json'] },
+  { nome: 'Rodovias', pagina: '/transporte/rodovias/', palavras: ['rodovia', 'estrada', 'acidente', 'br-', 'transito', 'prf'],
+    arquivos: ['rodovias/resumo.json', 'laboratorio/acidentes.json'] },
+  { nome: 'Saneamento', pagina: '/saneamento/', palavras: ['esgoto', 'saneamento', 'agua', 'lixo', 'coleta'],
+    arquivos: ['saneamento/resumo.json'] },
+  { nome: 'Enchentes e secas', pagina: '/meio-ambiente/desastres/', palavras: ['enchente', 'seca', 'estiagem', 'alagamento', 'inundac', 'desastre', 'chuva', 'deslizamento', 'enxurrada', 'defesa civil'],
+    arquivos: ['desastres/resumo.json'] },
+  { nome: 'Dólar e inflação', pagina: '/economia/dolar-e-inflacao/', palavras: ['dolar', 'inflacao', 'ipca', 'cambio', 'preco subiu', 'carestia'],
+    arquivos: ['economia/dolar_inflacao.json'] },
+];
+const TEMAS_LISTA = TEMAS.map(t => `${t.nome} (${SITE}${t.pagina})`).join('; ');
+
+const semAcento = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Estado e capital citados na pergunta (ou o estado que a página mandou). */
+function acharLugar(pergunta, ufPagina) {
+  const p = ` ${semAcento(pergunta).replace(/[^a-z0-9 ]/g, ' ')} `;
+  // capitais primeiro (nome mais longo primeiro: "rio de janeiro" antes de "rio branco" não importa, mas "sao paulo" sim)
+  const porCapital = [...ESTADOS].sort((a, b) => b[3].length - a[3].length)
+    .find(e => p.includes(` ${semAcento(e[3])} `));
+  if (porCapital) return { estado: porCapital, capital: true };
+  const porNome = [...ESTADOS].sort((a, b) => b[1].length - a[1].length)
+    .find(e => p.includes(` ${semAcento(e[1])} `));
+  if (porNome) return { estado: porNome, capital: false };
+  // sigla isolada, em maiúsculas na pergunta original ("em RO")
+  const sigla = (pergunta.match(/\b([A-Z]{2})\b/g) || []).find(s => ESTADOS.some(e => e[0] === s));
+  if (sigla) return { estado: ESTADOS.find(e => e[0] === sigla), capital: false };
+  const pagina = ESTADOS.find(e => e[0] === ufPagina);
+  return pagina ? { estado: pagina, capital: false, daPagina: true } : null;
+}
+
+function acharTemas(pergunta) {
+  const p = ` ${semAcento(pergunta)} `;
+  return TEMAS.filter(t => t.palavras.some(w => p.includes(w)));
+}
+
+// ---------- busca dos arquivos, com cache de 10 minutos ----------
+const cache = new Map();
+async function baixar(arquivo) {
+  const c = cache.get(arquivo);
+  if (c && Date.now() - c.em < 10 * 60 * 1000) return c.dados;
+  try {
+    const r = await fetch(`${SITE}/dados/${arquivo}`, { signal: AbortSignal.timeout(10000) });
+    const dados = r.ok ? await r.json() : null;
+    cache.set(arquivo, { dados, em: Date.now() });
+    if (cache.size > 200) cache.clear();
+    return dados;
+  } catch (e) {
+    console.error('DADO FÁCIL: falha ao baixar', arquivo, e.message);
+    return null;
+  }
+}
+
+// ---------- recorte: só o que interessa ao lugar da pergunta ----------
+const pareceLugar = k => /^[A-Z]{2}$/.test(k) || /^\d{2}$|^\d{4}$|^\d{7}$/.test(k) || /^SB[A-Z]{2}$/.test(k);
+
+function recortar(obj, marcas, nivel = 0) {
+  if (obj === null || typeof obj !== 'object') return obj;
+  if (nivel > 6) return undefined;
+  if (Array.isArray(obj)) {
+    if (obj.length && obj.every(x => x && typeof x === 'object' && !Array.isArray(x))) {
+      // lista de lugares: fica com Brasil + o lugar da pergunta
+      const doLugar = obj.filter(x => Object.values(x).some(v => typeof v === 'string' && marcas.has(v)));
+      const lista = doLugar.length ? doLugar : obj.slice(0, 6);
+      return lista.map(x => recortar(x, marcas, nivel + 1));
+    }
+    // série (lista de números ou de pares): os 12 pontos mais recentes bastam
+    return obj.slice(-12).map(x => recortar(x, marcas, nivel + 1));
+  }
+  const saida = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'amostra') continue;
+    if (pareceLugar(k) && !marcas.has(k)) continue;
+    const r = recortar(v, marcas, nivel + 1);
+    if (r !== undefined) saida[k] = r;
+  }
+  return saida;
+}
+
+async function montarContexto(temas, lugar) {
+  const marcas = new Set(['BR', 'Brasil', 'SIN', 'brasil']);
+  if (lugar) {
+    const [sigla, nome, codUf, capital, codCap, icao] = lugar.estado;
+    [sigla, nome, codUf, capital, codCap, icao].forEach(m => marcas.add(m));
+  }
+  const partes = [];
+  for (const tema of temas) {
+    for (const arquivo of tema.arquivos) {
+      const dados = await baixar(arquivo);
+      if (!dados) continue;
+      partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina} | arquivo: ${arquivo}\n${JSON.stringify(recortar(dados, marcas))}`);
+    }
+    // desastres: a lista da cidade fica no arquivo do estado
+    if (tema.pagina === '/meio-ambiente/desastres/' && lugar) {
+      const uf = await baixar(`desastres/uf/${lugar.estado[0]}.json`);
+      if (uf) {
+        const cap = uf.municipios?.find(m => m.codigo === lugar.estado[4]);
+        partes.push(`### Enchentes e secas em ${lugar.estado[1]} | página: ${SITE}${tema.pagina}\n` +
+          JSON.stringify({ anos_recentes: uf.anos_recentes, estado: { ...uf.estado, serie: uf.estado?.serie?.slice(-10) }, capital: cap }));
+      }
+    }
+  }
+  let texto = partes.join('\n\n');
+  if (texto.length > MAX_CONTEXTO) texto = texto.slice(0, MAX_CONTEXTO) + '\n[dados cortados por tamanho]';
+  return texto;
+}
+
+// ---------- limite diário (zera à meia-noite de Brasília) ----------
+let contagem = { dia: '', n: 0 };
+function dentroDoLimite() {
+  const dia = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  if (contagem.dia !== dia) contagem = { dia, n: 0 };
+  contagem.n += 1;
+  return contagem.n <= LIMITE_DIA;
+}
+
+function criarRotas({ callGemini, models, limitaRequisicoes }) {
+  const router = express.Router();
+
+  router.post('/perguntar', limitaRequisicoes, async (req, res) => {
+    const pergunta = String(req.body?.pergunta || '').trim().slice(0, 400);
+    const ufPagina = String(req.body?.uf || '').toUpperCase().slice(0, 2);
+    if (!pergunta) return res.json({ ok: false, resposta: 'Escreva uma pergunta.' });
+    if (!API_KEY) {
+      console.error('DADO FÁCIL: variável GEMINI_API_KEY_DADOFACIL não configurada no Render');
+      return res.json({ ok: false, resposta: 'O chat ainda está sendo configurado. Enquanto isso, os dados estão nas páginas do site.' });
+    }
+    if (!dentroDoLimite()) {
+      return res.json({ ok: false, resposta: 'O chat atingiu o limite de perguntas de hoje. Volte amanhã, ou veja os dados direto nas páginas do site.' });
+    }
+
+    const lugar = acharLugar(pergunta, ufPagina);
+    const temas = acharTemas(pergunta);
+    const contexto = temas.length ? await montarContexto(temas, lugar) : '';
+
+    const sistema = `
+Você é o assistente do Dado Fácil, um site que explica dados públicos oficiais do Brasil em linguagem simples.
+Responda em português do Brasil, em 2 a 4 frases curtas, com palavras do dia a dia.
+
+REGRAS
+- Use SOMENTE os números dos DADOS abaixo. Nunca invente, nunca estime e nunca use conhecimento de fora.
+- Diga de quando é o dado (mês, semana ou data que aparece nos DADOS).
+- Se os DADOS não tiverem a resposta (outro lugar, outro tema, cidade que não é capital), diga isso com franqueza
+  e indique a página do site mais próxima.
+- Termine com o link da página usada, no formato: Veja mais: <endereço>.
+- Não dê opinião política nem conselho médico, jurídico ou financeiro. Em dúvida de saúde, oriente procurar uma unidade de saúde.
+- Se a pergunta não for sobre dados públicos, explique em uma frase o que o site cobre.
+
+Temas do site: ${TEMAS_LISTA}.
+Lugar entendido na pergunta: ${lugar ? `${lugar.estado[1]} (${lugar.estado[0]})${lugar.capital ? `, capital ${lugar.estado[3]}` : ''}${lugar.daPagina ? ' (estado escolhido no site)' : ''}` : 'nenhum (use Brasil)'}.
+
+DADOS
+${contexto || '(nenhum tema do site reconhecido na pergunta)'}
+`;
+    const payload = {
+      system_instruction: { parts: [{ text: sistema }] },
+      contents: [{ role: 'user', parts: [{ text: pergunta }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: 'low' } },
+    };
+
+    for (const model of models) {
+      let p = payload;
+      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        const r = await callGemini(model, p, API_KEY);
+        if (r.text) {
+          return res.json({ ok: true, resposta: r.text, temas: temas.map(t => ({ nome: t.nome, pagina: t.pagina })) });
+        }
+        console.error(`DADO FÁCIL (${model}, tentativa ${tentativa}):`, r.error);
+        if (r.status === 400 && /thinking/i.test(r.error || '') && p.generationConfig.thinkingConfig) {
+          p = { ...p, generationConfig: { temperature: 0.2, maxOutputTokens: 1024 } };
+          continue;
+        }
+        break;
+      }
+    }
+    res.json({ ok: false, resposta: 'Não consegui responder agora. Tente de novo em instantes.' });
+  });
+
+  return router;
+}
+
+module.exports = { criarRotas, acharLugar, acharTemas, recortar, montarContexto };

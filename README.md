@@ -51,3 +51,20 @@ node server.js
 | `ALLOWED_ORIGINS` | Não | Sites autorizados a chamar a API (separados por vírgula) |
 | `RATE_LIMIT_PER_MIN` | Não | Mensagens por minuto por IP (padrão: 15) |
 | `PORT` | Não | Porta do servidor (padrão: 3000) |
+
+
+## Pergunte ao Dado Fácil
+
+Rota `POST /api/dado-facil/perguntar` (arquivo `dadofacil.js`), usada pela página https://dado-facil.vercel.app/pergunte/.
+Funciona como um RAG simples: descobre o estado ou a capital e os temas da pergunta, baixa os JSON que o site
+já publica, recorta só o pedaço daquele lugar e pede ao Gemini uma resposta usando apenas esses números, com o link da página.
+
+Variáveis no Render:
+- `GEMINI_API_KEY_DADOFACIL` (obrigatória): chave do Gemini de **outro projeto** no Google AI Studio, para não dividir a cota com a IsA. Sem ela, a rota responde que o chat está sendo configurado, e a IsA não é afetada.
+- `DADOFACIL_LIMITE_DIA` (padrão 300): perguntas por dia.
+- `DADOFACIL_ORIGINS` (padrão `https://dado-facil.vercel.app`): sites que podem chamar a rota. A IsA continua só com `ALLOWED_ORIGINS`.
+
+## Servidor acordado
+
+O workflow "Manter a IsA acordada", no repositório do portfólio (isamtbella.github.io), chama o servidor a cada 10 minutos
+para o Render gratuito não desligar. As páginas da IsA e do Dado Fácil também chamam o servidor assim que abrem.
