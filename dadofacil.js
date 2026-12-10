@@ -67,6 +67,9 @@ const TEMAS = [
   // calor: a capital da pergunta entra por montarContexto (o arquivo tem as 27)
   { nome: 'Temperatura', pagina: '/meio-ambiente/temperatura/', palavras: ['calor', 'quente', 'temperatura', 'sensacao termica', 'graus', 'onda de calor', 'esquentando', 'aquecimento', 'frio', 'friagem', 'gelad', 'geada', 'onda de frio', 'esfriando'],
     arquivos: [] },
+  // desmatamento: o estado e a cidade entram por montarContexto
+  { nome: 'Desmatamento', pagina: '/meio-ambiente/desmatamento/', palavras: ['desmat', 'prodes', 'deter', 'floresta', 'derrubada', 'corte raso', 'garimpo', 'mineracao ilegal'],
+    arquivos: [] },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -224,6 +227,31 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
             desde: cap.desde, dias_mais_quentes: cap.mais_quentes, noites_mais_frias: cap.mais_frias,
             tendencia_laboratorio: t ? { pagina: `${SITE}/laboratorio/temperatura/`, maxima: resumoTend(t.media_maxima), minima: resumoTend(t.media_minima),
               dias_muito_quentes: resumoTend(t.dias_quentes), noites_muito_frias: resumoTend(t.noites_frias) } : 'ainda sem anos suficientes' }));
+      }
+    }
+    if (tema.pagina === '/meio-ambiente/desmatamento/') {
+      const resumo = await baixar('desmatamento/resumo.json');
+      const uf = lugar?.estado[0];
+      if (resumo) {
+        const u = uf ? resumo.ufs?.[uf] : null;
+        const dados = { referencias: resumo.referencias, biomas: resumo.biomas,
+          observacao: 'PRODES: taxa oficial anual (ano de agosto a julho, o último ano é estimativa). DETER: avisos mensais, mostram tendência e não são a taxa.' };
+        if (u) {
+          dados.estado = { taxa_ultimos_anos: u.taxa?.slice(-5) || null, area_mapeada_por_bioma: Object.fromEntries(Object.entries(u.biomas || {}).map(([b, s]) => [b, s.slice(-5)])),
+            avisos_ano_de_monitoramento: u.avisos ? { ano: u.avisos.ano, ate: u.avisos.ate, acumulado_km2: u.avisos.acumulado, mesmo_periodo_ano_anterior_km2: u.avisos.acumulado_anterior, variacao_pct: u.avisos.variacao } : null };
+          const doUf = await baixar(`desmatamento/uf/${uf}.json`);
+          if (doUf) {
+            const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+            const cidade = doUf.municipios?.find(m => m.codigo === codigo);
+            dados.ano_municipios = doUf.ano;
+            dados.municipios_que_mais_desmataram = doUf.municipios?.slice(0, 5).map(m => ({ nome: m.nome, km2: m.ultimo, ano_anterior_km2: m.anterior }));
+            dados[lugar.cidade ? 'cidade' : 'capital'] = cidade || `sem desmatamento mapeado na lista para ${lugar.cidade?.nome || lugar.estado[3]}`;
+          }
+        } else {
+          dados.amazonia_legal_taxa_ultimos_anos = resumo.brasil?.taxa_amazonia?.slice(-5);
+          dados.avisos = resumo.brasil?.avisos;
+        }
+        partes.push(`### Desmatamento${u ? ` em ${lugar.estado[1]}` : ''} | página: ${SITE}${tema.pagina} | km²\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/meio-ambiente/rios/') {
