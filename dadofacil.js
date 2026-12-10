@@ -63,6 +63,9 @@ const TEMAS = [
   // unidades: a lista da cidade (ubs/m/<código>.json) entra por montarContexto
   { nome: 'Unidades de saúde', pagina: '/saude/postos-de-saude/', palavras: ['posto de saude', 'postinho', 'ubs', 'upa', 'pronto socorro', 'pronto-socorro', 'hospital', 'caps', 'hemocentro', 'doar sangue', 'unidade de saude', 'unidades de saude', 'atendimento do sus', 'pelo sus', 'clinica da familia', 'usf'],
     arquivos: ['ubs/resumo.json'] },
+  // calor: a capital da pergunta entra por montarContexto (o arquivo tem as 27)
+  { nome: 'Calor', pagina: '/meio-ambiente/calor/', palavras: ['calor', 'quente', 'temperatura', 'sensacao termica', 'graus', 'onda de calor', 'esquentando', 'aquecimento'],
+    arquivos: [] },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -206,6 +209,20 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
       partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina} | arquivo: ${arquivo}\n${JSON.stringify(recortar(dados, marcas))}`);
     }
     if (tema.nota) partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina}\n${tema.nota}`);
+    if (tema.pagina === '/meio-ambiente/calor/') {
+      const [calor, lab] = await Promise.all([baixar('calor/capitais.json'), baixar('laboratorio/calor.json')]);
+      const uf = lugar?.estado[0];
+      const cap = calor?.capitais?.find(c => c.uf === uf) || (!uf && calor?.capitais?.find(c => c.uf === 'DF'));
+      if (cap) {
+        const t = lab?.capitais?.find(c => c.uf === cap.uf);
+        partes.push(`### Calor em ${cap.capital} (temperatura da capital do estado) | página: ${SITE}${tema.pagina} | °C\n` +
+          JSON.stringify({ previsao_de: calor.data_ref, proximos_dias: cap.proximos, normal_calculado_com: cap.normal_periodo,
+            ultimos_anos: cap.anos.slice(-5).map(([ano, media, dias35, muito_quentes]) => ({ ano, media_da_maxima: media, dias_com_35_ou_mais: dias35, dias_muito_quentes_para_a_epoca: muito_quentes })),
+            dias_mais_quentes_desde: cap.desde, dias_mais_quentes: cap.mais_quentes,
+            tendencia_laboratorio: t ? { pagina: `${SITE}/laboratorio/calor/`, graus_por_decada: t.media_maxima.por_decada, margem_95: t.media_maxima.intervalo,
+              passou_no_teste: t.media_maxima.significativa, diferenca_ultimos_10_anos: t.diferenca_recente } : 'ainda sem anos suficientes' }));
+      }
+    }
     if (tema.pagina === '/meio-ambiente/rios/') {
       const lab = await baixar('laboratorio/rios.json');
       const uf = lugar?.estado[0];
@@ -291,7 +308,7 @@ REGRAS
 - Diga de quando é o dado (mês, semana ou data que aparece nos DADOS).
 - Se os DADOS não tiverem a resposta, diga que o chat não encontrou esse dado e indique a página do site mais próxima.
   Nunca diga que o site não tem dados de cidades: as páginas de enchentes e secas e de unidades de saúde têm todas as
-  cidades, a de combustíveis tem as principais, a de rios tem as estações de cada estado, e as de dengue, voos e
+  cidades, a de combustíveis tem as principais, a de rios tem as estações de cada estado, e as de dengue, voos, calor e
   qualidade do ar têm as capitais.
 - Dados do Laboratório são estimativas experimentais de modelos: diga isso quando usar uma previsão.
 - Se a pergunta for sobre uma cidade e os DADOS do tema só tiverem o estado, responda com o estado e deixe isso claro.
