@@ -56,7 +56,8 @@ const TEMAS = [
   { nome: 'Enchentes e secas', pagina: '/meio-ambiente/desastres/', palavras: ['enchente', 'seca', 'estiagem', 'alagamento', 'inundac', 'desastre', 'chuva', 'deslizamento', 'enxurrada', 'defesa civil'],
     arquivos: ['desastres/resumo.json'] },
   { nome: 'Dólar e inflação', pagina: '/economia/dolar-e-inflacao/', palavras: ['dolar', 'inflacao', 'ipca', 'cambio', 'preco subiu', 'carestia'],
-    arquivos: ['economia/dolar_inflacao.json'] },
+    arquivos: ['economia/dolar_inflacao.json'],
+    nota: 'O dólar do site é a PTAX, cotação oficial do Banco Central calculada uma vez por dia (média do mercado entre 10h e 13h de Brasília). Diga que é a PTAX e que o valor em tempo real (Google, bancos) pode ser diferente depois desse horário.' },
   // rios: as estações do estado e a previsão do Laboratório entram por montarContexto (o arquivo do Lab é grande)
   { nome: 'Nível dos rios', pagina: '/meio-ambiente/rios/', palavras: [' rio ', ' rios ', 'nivel do rio', 'cheia', 'vazante', 'cota do rio', 'regua', 'rio vai subir', 'rio subindo', 'rio descendo'],
     arquivos: ['rios/resumo.json'] },
