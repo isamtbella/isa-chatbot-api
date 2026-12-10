@@ -40,9 +40,9 @@ const TEMAS = [
   { nome: 'Queimadas e fumaça', pagina: '/meio-ambiente/queimadas/', palavras: ['queimada', 'fogo', 'foco', 'fumaca', 'incendio', 'qualidade do ar', 'poluicao'],
     arquivos: ['queimadas/resumo.json', 'queimadas/ar.json', 'laboratorio/queimadas.json'] },
   { nome: 'Voos', pagina: '/transporte/voos/', palavras: ['voo', 'aviao', 'aeroporto', 'atraso', 'cancelad', 'companhia aerea'],
-    arquivos: ['voos/resumo.json'] },
+    arquivos: ['voos/resumo.json', 'laboratorio/atraso_voos.json'] },
   { nome: 'Conta de luz', pagina: '/energia/reservatorios/', palavras: ['luz', 'energia', 'bandeira', 'reservatorio', 'tarifa', 'kwh', 'hidreletric'],
-    arquivos: ['energia/resumo.json', 'laboratorio/bandeira.json'] },
+    arquivos: ['energia/resumo.json', 'energia/tarifas.json', 'laboratorio/bandeira.json'] },
   { nome: 'Emprego', pagina: '/trabalho/emprego/', palavras: ['emprego', 'vaga', 'caged', 'trabalho', 'contrata', 'demiss', 'carteira assinada'],
     arquivos: ['emprego/resumo.json'] },
   { nome: 'Alimentos', pagina: '/alimentacao/precos/', palavras: ['alimento', 'comida', 'mercado', 'feira', 'arroz', 'feijao', 'carne', 'leite', 'cafe', 'cesta'],
@@ -57,7 +57,21 @@ const TEMAS = [
     arquivos: ['desastres/resumo.json'] },
   { nome: 'Dólar e inflação', pagina: '/economia/dolar-e-inflacao/', palavras: ['dolar', 'inflacao', 'ipca', 'cambio', 'preco subiu', 'carestia'],
     arquivos: ['economia/dolar_inflacao.json'] },
+  // rios: as estações do estado e a previsão do Laboratório entram por montarContexto (o arquivo do Lab é grande)
+  { nome: 'Nível dos rios', pagina: '/meio-ambiente/rios/', palavras: [' rio ', ' rios ', 'nivel do rio', 'cheia', 'vazante', 'cota do rio', 'regua', 'rio vai subir', 'rio subindo', 'rio descendo'],
+    arquivos: ['rios/resumo.json'] },
+  // unidades: a lista da cidade (ubs/m/<código>.json) entra por montarContexto
+  { nome: 'Unidades de saúde', pagina: '/saude/postos-de-saude/', palavras: ['posto de saude', 'postinho', 'ubs', 'upa', 'pronto socorro', 'pronto-socorro', 'hospital', 'caps', 'hemocentro', 'doar sangue', 'unidade de saude', 'unidades de saude', 'atendimento do sus', 'pelo sus', 'clinica da familia', 'usf'],
+    arquivos: ['ubs/resumo.json'] },
+  { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
+    arquivos: ['farmacia/resumo.json'] },
+  { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
+    arquivos: [], nota: 'A página Impostos é uma calculadora: mostra quanto do preço da gasolina, do diesel, do gás de cozinha e da conta de luz é imposto. Os valores não vêm nos DADOS do chat: indique a página.' },
+  { nome: 'Cidades parecidas (Laboratório)', pagina: '/laboratorio/cidades/', palavras: ['cidades parecidas', 'cidade parecida', 'parecida com', 'parecidas com'],
+    arquivos: ['laboratorio/cidades/resumo.json'] },
 ];
+// os nomes de cidade com "rio" não contam como pergunta sobre rio
+const CIDADES_RIO = /\brio (de janeiro|branco|grande( do (sul|norte))?|verde|claro|largo|bonito|das ostras|preto|pardo)\b/g;
 const TEMAS_LISTA = TEMAS.map(t => `${t.nome} (${SITE}${t.pagina})`).join('; ');
 
 const semAcento = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -131,7 +145,7 @@ async function acharLugar(pergunta, ufPagina) {
 }
 
 function acharTemas(pergunta) {
-  const p = ` ${semAcento(pergunta)} `;
+  const p = ` ${semAcento(pergunta).replace(/[?!.,;:]/g, ' ').replace(CIDADES_RIO, 'cidade')} `;
   return TEMAS.filter(t => t.palavras.some(w => p.includes(w)));
 }
 
@@ -178,7 +192,7 @@ function recortar(obj, marcas, nivel = 0) {
   return saida;
 }
 
-async function montarContexto(temas, lugar) {
+async function montarContexto(temas, lugar, contextoPergunta = '') {
   const marcas = new Set(['BR', 'Brasil', 'SIN', 'brasil']);
   if (lugar) {
     const [sigla, nome, codUf, capital, codCap, icao] = lugar.estado;
@@ -190,6 +204,38 @@ async function montarContexto(temas, lugar) {
       const dados = await baixar(arquivo);
       if (!dados) continue;
       partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina} | arquivo: ${arquivo}\n${JSON.stringify(recortar(dados, marcas))}`);
+    }
+    if (tema.nota) partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina}\n${tema.nota}`);
+    if (tema.pagina === '/meio-ambiente/rios/') {
+      const lab = await baixar('laboratorio/rios.json');
+      const uf = lugar?.estado[0];
+      if (lab?.estacoes && uf) {
+        const estacoes = Object.values(lab.estacoes).filter(e => e.uf === uf).map(e => ({
+          estacao: `${e.rio} em ${e.municipio}`, ultimo: e.ultimo,
+          previsao_7_dias: e.previsao?.['7'] || 'sem previsão (o modelo não passou no teste nesta estação)',
+          previsao_14_dias: e.previsao?.['14'] || 'sem previsão (o modelo não passou no teste nesta estação)',
+          erro_medio_7_dias_cm: e.validacao?.['7']?.erro_cm?.modelo ?? null,
+        }));
+        partes.push(`### Previsão do nível dos rios (Laboratório, experimental) em ${lugar.estado[1]} | página: ${SITE}/laboratorio/rios/ ` +
+          `| níveis em metros; faixa provável entre baixo e alto\n${JSON.stringify({ data_ref: lab.data_ref, estacoes })}`);
+      }
+    }
+    if (tema.pagina === '/saude/postos-de-saude/' && lugar) {
+      const uf = await baixar(`ubs/uf/${lugar.estado[0]}.json`);
+      const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+      const mun = uf?.municipios?.find(m => String(m.codigo).slice(0, 6) === codigo.slice(0, 6));
+      if (mun) {
+        const cidade = await baixar(`ubs/m/${mun.codigo}.json`);
+        const q = semAcento(contextoPergunta);
+        const categoria = /upa|pronto|urgencia|emergencia/.test(q) ? 'urgencia' : /hospital/.test(q) ? 'hospital'
+          : /caps|saude mental|psicolog/.test(q) ? 'caps' : /sangue|hemocentro/.test(q) ? 'sangue'
+          : /especialista|clinica especializada|exame/.test(q) ? 'especializado' : 'posto';
+        const unidades = (cidade?.unidades || []).filter(u => u.categoria === categoria).slice(0, 15)
+          .map(u => ({ nome: u.nome, endereco: u.endereco, bairro: u.bairro, telefone: u.telefone, turno: u.turno }));
+        partes.push(`### Unidades de saúde em ${mun.nome} (${lugar.estado[0]}) | página: ${SITE}${tema.pagina} (escolher o estado e a cidade)\n` +
+          JSON.stringify({ baixado_em: uf.baixado_em, quantas_por_categoria: mun.contagem, categoria_listada: categoria,
+            unidades_listadas: unidades, observacao: 'posto = posto de saúde/UBS (porta de entrada, sem encaminhamento); urgencia = UPA e pronto-socorro; hospital, caps, especializado (precisa de encaminhamento do posto), sangue = hemocentro' }));
+      }
     }
     // desastres: a lista da cidade fica no arquivo do estado
     if (tema.pagina === '/meio-ambiente/desastres/' && lugar) {
@@ -234,7 +280,7 @@ function criarRotas({ callGemini, models, limitaRequisicoes }) {
 
     const lugar = await acharLugar(pergunta, ufPagina);
     const temas = acharTemas(pergunta);
-    const contexto = temas.length ? await montarContexto(temas, lugar) : '';
+    const contexto = temas.length ? await montarContexto(temas, lugar, pergunta) : '';
 
     const sistema = `
 Você é o assistente do Dado Fácil, um site que explica dados públicos oficiais do Brasil em linguagem simples.
@@ -244,8 +290,10 @@ REGRAS
 - Use SOMENTE os números dos DADOS abaixo. Nunca invente, nunca estime e nunca use conhecimento de fora.
 - Diga de quando é o dado (mês, semana ou data que aparece nos DADOS).
 - Se os DADOS não tiverem a resposta, diga que o chat não encontrou esse dado e indique a página do site mais próxima.
-  Nunca diga que o site não tem dados de cidades: a página de enchentes e secas tem todas as cidades, a de combustíveis
-  tem as principais, e as de dengue, voos e qualidade do ar têm as capitais.
+  Nunca diga que o site não tem dados de cidades: as páginas de enchentes e secas e de unidades de saúde têm todas as
+  cidades, a de combustíveis tem as principais, a de rios tem as estações de cada estado, e as de dengue, voos e
+  qualidade do ar têm as capitais.
+- Dados do Laboratório são estimativas experimentais de modelos: diga isso quando usar uma previsão.
 - Se a pergunta for sobre uma cidade e os DADOS do tema só tiverem o estado, responda com o estado e deixe isso claro.
 - Termine com o link da página usada, no formato: Veja mais: <endereço>.
 - Não dê opinião política nem conselho médico, jurídico ou financeiro. Em dúvida de saúde, oriente procurar uma unidade de saúde.
