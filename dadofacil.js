@@ -76,6 +76,9 @@ const TEMAS = [
   // laboratório dos estados: pares e parecidos entram por montarContexto
   { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
     arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste. Não use as palavras rho nem distância: diga a força em palavras (abaixo de 0,2 quase nenhuma, até 0,4 fraca, até 0,7 moderada, acima forte) e se é no mesmo sentido ou contrário; a distância dos estados parecidos vira "diferença média de N posições em 100" (distância × 100, sem casas decimais). Em pergunta sobre estados parecidos, o link é /laboratorio/estados-parecidos/.' },
+  // moradia: o estado e a cidade entram por montarContexto (sem as séries mensais)
+  { nome: 'Moradia', pagina: '/moradia/', palavras: ['imovel', 'imoveis', 'moradia', 'casa propria', 'apartamento', 'financiamento imobiliario', 'financiar casa', 'credito imobiliario', 'minha casa', 'aluguel', 'casas vazias', 'casa vazia', 'imoveis vazios', 'domicilios vagos', 'especulacao imobiliaria', 'mercado imobiliario', 'custo de construcao', 'construir casa', 'metro quadrado', 'sinapi'],
+    arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio nem de aluguel; o site não tem aluguel). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -239,6 +242,26 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
             estados_parecidos_pagina: `${SITE}/laboratorio/estados-parecidos/`,
             estados_parecidos: uf ? { [uf]: lab.parecidos?.[uf] } : 'pergunte o estado' }));
       }
+    }
+    if (tema.pagina === '/moradia/') {
+      const [mor, dom] = await Promise.all([baixar('moradia/resumo.json'), baixar('moradia/domicilios/resumo.json')]);
+      const uf = lugar?.estado[0];
+      const semSerie = b => b && Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([c]) => c !== 'serie')) : v]));
+      const casas = l => l && { domicilios_2010: l[0], vagos_2010: l[2], uso_ocasional_2010: l[3], com_morador_2010: l[1],
+        domicilios_2022: l[4], vagos_2022: l[6], uso_ocasional_2022: l[7], com_morador_2022: l[5],
+        pct_vagos_2010: l[0] ? +(100 * l[2] / l[0]).toFixed(1) : null, pct_vagos_2022: l[4] ? +(100 * l[6] / l[4]).toFixed(1) : null };
+      const dados = { referencias: mor?.referencias, brasil: semSerie(mor?.brasil), casas_vazias_brasil: casas(dom?.brasil) };
+      if (uf) {
+        dados[uf] = semSerie(mor?.ufs?.[uf]);
+        dados[`casas_vazias_${uf}`] = casas(dom?.ufs?.[uf]);
+        const codigo = lugar.cidade?.codigo || (lugar.capital ? lugar.estado[4] : null);
+        if (codigo) {
+          const doUf = await baixar(`moradia/domicilios/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x[0]).slice(0, 6) === String(codigo).slice(0, 6));
+          if (m) dados[`casas_vazias_${m[1]}`] = casas(m.slice(2));
+        }
+      }
+      partes.push(`### Moradia | página: ${SITE}${tema.pagina} | valores em R$; imoveis = financiados em 12 meses; construcao = custo do m² (SINAPI); casas vazias = Censo\n${JSON.stringify(dados)}`);
     }
     if (tema.pagina === '/meio-ambiente/temperatura/') {
       const [calor, lab] = await Promise.all([baixar('calor/capitais.json'), baixar('laboratorio/calor.json')]);
