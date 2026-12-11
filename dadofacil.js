@@ -75,7 +75,7 @@ const TEMAS = [
     arquivos: [] },
   // laboratório dos estados: pares e parecidos entram por montarContexto
   { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
-    arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste.' },
+    arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste. Não use as palavras rho nem distância: diga a força em palavras (abaixo de 0,2 quase nenhuma, até 0,4 fraca, até 0,7 moderada, acima forte) e se é no mesmo sentido ou contrário; a distância dos estados parecidos vira "diferença média de N posições em 100" (distância × 100, sem casas decimais). Em pergunta sobre estados parecidos, o link é /laboratorio/estados-parecidos/.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
