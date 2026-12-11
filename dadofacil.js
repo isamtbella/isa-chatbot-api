@@ -73,6 +73,9 @@ const TEMAS = [
   // comparar: os rankings dos estados entram por montarContexto
   { nome: 'Comparar estados', pagina: '/comparar/', palavras: ['ranking', 'compar', 'qual estado', 'quais estados', 'que estado', 'em que lugar', 'posicao', 'mais cara do brasil', 'mais caro do brasil', 'pior estado', 'melhor estado', ' versus ', ' x '],
     arquivos: [] },
+  // laboratório dos estados: pares e parecidos entram por montarContexto
+  { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
+    arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -225,6 +228,16 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         const rankings = c.indicadores.map(i => ({ tema: i.tema, indicador: i.rotulo, unidade: i.unidade, referencia: i.referencia, nota: i.nota,
           ordem_do_ranking: `1º = ${i.posicao}`, ranking: i.ranking.map((uf, n) => `${n + 1}º ${uf} ${i.valores[uf]}`).join('; ') }));
         partes.push(`### Comparação entre estados | página: ${SITE}${tema.pagina} | 1º lugar não é melhor nem pior, só a ordem descrita\n${JSON.stringify(rankings)}`);
+      }
+    }
+    if (tema.pagina === '/laboratorio/o-que-anda-junto/') {
+      const lab = await baixar('laboratorio/estados.json');
+      if (lab?.pares) {
+        const uf = lugar?.estado[0];
+        partes.push(`### O que anda junto (Laboratório) | página: ${SITE}${tema.pagina} | Spearman entre estados, relação clara = q < 0,10 após Benjamini-Hochberg\n` +
+          JSON.stringify({ pares_testados: lab.pares.length, pares: lab.pares.map(x => `${x.a} × ${x.b}: rho ${x.rho}, ${x.clara ? 'relação clara' : 'pode ser acaso'}`),
+            estados_parecidos_pagina: `${SITE}/laboratorio/estados-parecidos/`,
+            estados_parecidos: uf ? { [uf]: lab.parecidos?.[uf] } : 'pergunte o estado' }));
       }
     }
     if (tema.pagina === '/meio-ambiente/temperatura/') {
