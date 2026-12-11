@@ -209,6 +209,9 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
     [sigla, nome, codUf, capital, codCap, icao].forEach(m => marcas.add(m));
   }
   const partes = [];
+  // o Lab dos estados vai primeiro: os outros temas são grandes e o fim do contexto é cortado
+  const LAB = '/laboratorio/o-que-anda-junto/';
+  temas = [...temas].sort((a, b) => (b.pagina === LAB) - (a.pagina === LAB));
   for (const tema of temas) {
     for (const arquivo of tema.arquivos) {
       const dados = await baixar(arquivo);
