@@ -70,6 +70,9 @@ const TEMAS = [
   // desmatamento: o estado e a cidade entram por montarContexto
   { nome: 'Desmatamento', pagina: '/meio-ambiente/desmatamento/', palavras: ['desmat', 'prodes', 'deter', 'floresta', 'derrubada', 'corte raso', 'garimpo', 'mineracao ilegal'],
     arquivos: [] },
+  // comparar: os rankings dos estados entram por montarContexto
+  { nome: 'Comparar estados', pagina: '/comparar/', palavras: ['ranking', 'compar', 'qual estado', 'quais estados', 'que estado', 'em que lugar', 'posicao', 'mais cara do brasil', 'mais caro do brasil', 'pior estado', 'melhor estado', ' versus ', ' x '],
+    arquivos: [] },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -213,6 +216,14 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
       partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina} | arquivo: ${arquivo}\n${JSON.stringify(recortar(dados, marcas))}`);
     }
     if (tema.nota) partes.push(`### ${tema.nome} | página: ${SITE}${tema.pagina}\n${tema.nota}`);
+    if (tema.pagina === '/comparar/') {
+      const c = await baixar('comparar/estados.json');
+      if (c?.indicadores) {
+        const rankings = c.indicadores.map(i => ({ tema: i.tema, indicador: i.rotulo, unidade: i.unidade, referencia: i.referencia, nota: i.nota,
+          ordem_do_ranking: `1º = ${i.posicao}`, ranking: i.ranking.map((uf, n) => `${n + 1}º ${uf} ${i.valores[uf]}`).join('; ') }));
+        partes.push(`### Comparação entre estados | página: ${SITE}${tema.pagina} | 1º lugar não é melhor nem pior, só a ordem descrita\n${JSON.stringify(rankings)}`);
+      }
+    }
     if (tema.pagina === '/meio-ambiente/temperatura/') {
       const [calor, lab] = await Promise.all([baixar('calor/capitais.json'), baixar('laboratorio/calor.json')]);
       const uf = lugar?.estado[0];
