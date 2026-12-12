@@ -80,6 +80,8 @@ const TEMAS = [
     arquivos: ['pcd/resumo.json'], nota: 'Censo 2022 (pessoas de 2 anos ou mais; pct = % com deficiência; tipos em número de pessoas, uma pode ter mais de um). Use "pessoas com deficiência", nunca "deficientes" ou "portadores". A deficiência é bem mais comum entre idosos. Campos tea_* = pessoas com diagnóstico de autismo declarado (tema à parte da deficiência; mede diagnóstico, não quantas pessoas são autistas). Para município, use o bloco do município quando vier.' },
   { nome: 'Dinheiro público', pagina: '/sociedade/dinheiro-publico/', palavras: ['dinheiro publico', 'gasto publico', 'gastos publicos', 'gastou', 'gasta com', 'orcamento', 'investimento publico', 'investimentos', 'prefeitura gasta', 'governo gasta', 'onde vai o dinheiro', 'imposto vai', 'despesa', 'siconfi', 'contas publicas'],
     arquivos: ['gastos/resumo.json'], nota: 'Despesas liquidadas do ano (DCA, SICONFI), em R$, por função: códigos em "funcoes". Estados em "estados", capitais em "capitais"; outras prefeituras estão na página. Não julgue se o gasto é bom ou ruim; os mínimos legais de saúde e educação são sobre a receita de impostos, não dá para conferir com estes números.' },
+  { nome: 'Portos e rios', pagina: '/transporte/portos-e-rios/', palavras: ['porto', 'portos', 'terminal portuario', 'hidrovia', 'hidrovias', 'transporte fluvial', 'transporte pelos rios', 'navegacao', 'balsa', 'balsas', 'barcaca', 'barcacas', 'antaq', 'cabotagem', 'carga pelo rio', 'escoamento', 'rio madeira'],
+    arquivos: [], nota: 'ANTAQ, Estatístico Aquaviário: carga (toneladas) embarcada ou desembarcada nos portos e terminais, últimos 12 meses completos; interior = pelos rios; o mesmo transporte conta no porto de saída e no de chegada. Não há dado de passageiros. A navegação depende do nível dos rios (página /meio-ambiente/rios/), mas não atribua causas a uma variação.' },
   { nome: 'Pessoas privadas de liberdade', pagina: '/sociedade/prisoes/', palavras: ['prisao', 'prisoes', 'presidio', 'presos', 'preso ', 'cadeia', 'penitenciaria', 'sistema prisional', 'carcerario', 'carceraria', 'encarcerad', 'superlotacao', 'provisorios', 'sisdepen', 'privadas de liberdade', 'privados de liberdade'],
     arquivos: ['prisoes/resumo.json'], nota: 'Números descritivos do SISDEPEN (semestral): não diga se é muito ou pouco, nem causas. Presos por vaga acima de 1 = mais pessoas que vagas. Provisórios = sem condenação. Prisão domiciliar é contada à parte.' },
   { nome: 'Custo de vida', pagina: '/custo-de-vida/', palavras: ['custo de vida', 'custo da vida', 'vida mais cara', 'vida ficou cara', 'vida ficou mais cara', 'vida esta mais cara', 'vida ta mais cara', 'ficou mais caro', 'tudo subiu', 'esta tudo caro', 'ta tudo caro', 'salario minimo', 'poder de compra', 'carestia', 'quanto subiu'],
@@ -282,6 +284,20 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         }
       }
       partes.push(`### Moradia | página: ${SITE}${tema.pagina} | valores em R$; imoveis = financiados em 12 meses; construcao = custo do m² (SINAPI); casas vazias = Censo\n${JSON.stringify(dados)}`);
+    }
+    if (tema.pagina === '/transporte/portos-e-rios/') {
+      const resumo = await baixar('portos/resumo.json');
+      const uf = lugar?.estado[0];
+      const det = uf && resumo?.ufs?.[uf] ? await baixar(`portos/uf/${uf}.json`) : null;
+      const enxuto = b => b && { de: b.de, ate: b.ate, toneladas_12m: b.total, toneladas_12m_anteriores: b.anterior, por_navegacao: b.navegacao,
+        embarcadas: b.embarque, desembarcadas: b.desembarque, mercadorias: b.mercadorias, ultimos_6_meses: b.serie?.slice(-6).map(([m, t, rios]) => ({ mes: m, toneladas: t, pelos_rios: rios })),
+        maiores_portos: b.portos?.slice(0, 6).map(p => ({ nome: p.nome, municipio: p.municipio, toneladas_12m: p.total, toneladas_12m_anteriores: p.anterior, pelos_rios: p.interior, principais_cargas_toneladas: Object.fromEntries(p.mercadorias) })) };
+      if (resumo) {
+        const dados = { brasil: enxuto(resumo.brasil) };
+        if (det) dados[uf] = enxuto(det);
+        else if (uf) dados[uf] = 'sem portos ou terminais com carga declarada à ANTAQ';
+        partes.push(`### Portos e rios | página: ${SITE}${tema.pagina} | toneladas\n${JSON.stringify(dados)}`);
+      }
     }
     if (tema.pagina === '/sociedade/pessoas-com-deficiencia/' && lugar) {
       const uf = lugar.estado[0];
