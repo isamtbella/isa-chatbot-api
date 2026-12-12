@@ -77,7 +77,7 @@ const TEMAS = [
   { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
     arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste. Não use as palavras rho nem distância: diga a força em palavras (abaixo de 0,2 quase nenhuma, até 0,4 fraca, até 0,7 moderada, acima forte) e se é no mesmo sentido ou contrário; a distância dos estados parecidos vira "diferença média de N posições em 100" (distância × 100, sem casas decimais). Em pergunta sobre estados parecidos, o link é /laboratorio/estados-parecidos/.' },
   { nome: 'Pessoas com deficiência', pagina: '/sociedade/pessoas-com-deficiencia/', palavras: ['deficiencia', 'deficiente', 'pcd', 'cadeirante', 'cego', 'surdo', 'acessibilidade', 'mobilidade reduzida', 'dificuldade para enxergar', 'dificuldade para andar', 'autismo', 'autista', 'autistas', 'espectro autista', ' tea '],
-    arquivos: ['pcd/resumo.json'], nota: 'Censo 2022 (pessoas de 2 anos ou mais; pct = % com deficiência; tipos em número de pessoas, uma pode ter mais de um). Use "pessoas com deficiência", nunca "deficientes" ou "portadores". A deficiência é bem mais comum entre idosos. Campos tea_* = pessoas com diagnóstico de autismo declarado (tema à parte da deficiência; mede diagnóstico, não quantas pessoas são autistas). Municípios estão na página.' },
+    arquivos: ['pcd/resumo.json'], nota: 'Censo 2022 (pessoas de 2 anos ou mais; pct = % com deficiência; tipos em número de pessoas, uma pode ter mais de um). Use "pessoas com deficiência", nunca "deficientes" ou "portadores". A deficiência é bem mais comum entre idosos. Campos tea_* = pessoas com diagnóstico de autismo declarado (tema à parte da deficiência; mede diagnóstico, não quantas pessoas são autistas). Para município, use o bloco do município quando vier.' },
   { nome: 'Dinheiro público', pagina: '/sociedade/dinheiro-publico/', palavras: ['dinheiro publico', 'gasto publico', 'gastos publicos', 'gastou', 'gasta com', 'orcamento', 'investimento publico', 'investimentos', 'prefeitura gasta', 'governo gasta', 'onde vai o dinheiro', 'imposto vai', 'despesa', 'siconfi', 'contas publicas'],
     arquivos: ['gastos/resumo.json'], nota: 'Despesas liquidadas do ano (DCA, SICONFI), em R$, por função: códigos em "funcoes". Estados em "estados", capitais em "capitais"; outras prefeituras estão na página. Não julgue se o gasto é bom ou ruim; os mínimos legais de saúde e educação são sobre a receita de impostos, não dá para conferir com estes números.' },
   { nome: 'Pessoas privadas de liberdade', pagina: '/sociedade/prisoes/', palavras: ['prisao', 'prisoes', 'presidio', 'presos', 'preso ', 'cadeia', 'penitenciaria', 'sistema prisional', 'carcerario', 'carceraria', 'encarcerad', 'superlotacao', 'provisorios', 'sisdepen', 'privadas de liberdade', 'privados de liberdade'],
@@ -86,7 +86,7 @@ const TEMAS = [
     arquivos: ['custo_vida/resumo.json'], nota: 'Cada item tem a própria variação em 12 meses; o site não soma os itens num índice. A inflação de estados sem IPCA próprio é a da região mais próxima (diga qual). A página tem uma calculadora com o consumo da pessoa.' },
   // moradia: o estado e a cidade entram por montarContexto (sem as séries mensais)
   { nome: 'Moradia', pagina: '/moradia/', palavras: ['imovel', 'imoveis', 'moradia', 'casa propria', 'apartamento', 'financiamento imobiliario', 'financiar casa', 'credito imobiliario', 'minha casa', 'aluguel', 'casas vazias', 'casa vazia', 'imoveis vazios', 'domicilios vagos', 'especulacao imobiliaria', 'mercado imobiliario', 'custo de construcao', 'construir casa', 'metro quadrado', 'sinapi', 'reajuste do aluguel', 'reajuste de aluguel', 'igp-m', 'igpm', 'indice do aluguel'],
-    arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio). O site não tem o valor dos aluguéis, só o reajuste (IGP-M/IPCA acumulado em 12 meses, com calculadora na página) e quanto o aluguel subiu no IPCA de cada região (RO usa Rio Branco). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
+    arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio). O site não tem o valor dos aluguéis, só o reajuste (IGP-M/IPCA acumulado em 12 meses, com calculadora na página; para calcular, multiplique o aluguel por multiplicar_aluguel_por) e quanto o aluguel subiu no IPCA de cada região (RO usa Rio Branco). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -259,7 +259,7 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         domicilios_2022: l[4], vagos_2022: l[6], uso_ocasional_2022: l[7], com_morador_2022: l[5],
         pct_vagos_2010: l[0] ? +(100 * l[2] / l[0]).toFixed(1) : null, pct_vagos_2022: l[4] ? +(100 * l[6] / l[4]).toFixed(1) : null };
       const eco = await baixar('economia/dolar_inflacao.json');
-      const acum = serie => { const u = (serie || []).slice(-12); return u.length === 12 ? { de: u[0][0], ate: u[11][0], pct: +((u.reduce((f, [, v]) => f * (1 + v / 100), 1) - 1) * 100).toFixed(2) } : null; };
+      const acum = serie => { const u = (serie || []).slice(-12); return u.length === 12 ? { de: u[0][0], ate: u[11][0], pct: +((u.reduce((f, [, v]) => f * (1 + v / 100), 1) - 1) * 100).toFixed(2), multiplicar_aluguel_por: +u.reduce((f, [, v]) => f * (1 + v / 100), 1).toFixed(6) } : null; };
       const aluguel = eco?.aluguel && { reajuste_igpm_12m: acum(eco.aluguel.igpm), reajuste_ipca_12m: acum(eco.aluguel.ipca), aluguel_residencial_ipca_12m_por_regiao: eco.aluguel.regioes };
       const dados = { referencias: mor?.referencias, brasil: semSerie(mor?.brasil), casas_vazias_brasil: casas(dom?.brasil), aluguel };
       if (uf) {
@@ -273,6 +273,17 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         }
       }
       partes.push(`### Moradia | página: ${SITE}${tema.pagina} | valores em R$; imoveis = financiados em 12 meses; construcao = custo do m² (SINAPI); casas vazias = Censo\n${JSON.stringify(dados)}`);
+    }
+    if (tema.pagina === '/sociedade/pessoas-com-deficiencia/' && lugar) {
+      const uf = lugar.estado[0];
+      const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+      const doUf = await baixar(`pcd/uf/${uf}.json`);
+      const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+      if (m) {
+        const { tea_idades, ...resto } = m;
+        partes.push(`### Pessoas com deficiência e autismo em ${m.nome} (${uf}) | página: ${SITE}${tema.pagina} (escolher o estado e o município) | Censo ${doUf.ano}; pct em %; tea = pessoas com diagnóstico de autismo declarado\n` +
+          JSON.stringify({ ...resto, tea_pct_por_idade: tea_idades }));
+      }
     }
     if (tema.pagina === '/meio-ambiente/temperatura/') {
       const [calor, lab] = await Promise.all([baixar('calor/capitais.json'), baixar('laboratorio/calor.json')]);
