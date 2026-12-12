@@ -86,6 +86,8 @@ const TEMAS = [
     arquivos: [], nota: 'CNES (cadastro de hospitais do Ministério da Saúde): leitos que EXISTEM no cadastro, não ocupados ou livres agora; não diga se há vaga. leitos = internação (gerais), uti à parte; *_sus = disponíveis para o SUS; por_mil = leitos por mil moradores; uti_por_10mil = UTI por 10 mil moradores (Censo 2022); sus_por_mil = leitos do SUS por mil; por_tipo = leitos por quem administra (Público, Privado, Filantrópico); municipios = quantos municípios do estado têm leito e UTI; ultimos_meses compara com 12 meses antes. Não diga se é muito ou pouco. Para saber onde ir agora, indique a página Unidades de saúde.' },
   { nome: 'Pessoas LGBTQIA+', pagina: '/sociedade/lgbtqia/', palavras: ['lgbt', 'lgbtqia', 'gay', 'gays', 'lesbica', 'bissexua', 'trans ', 'transexua', 'travesti', 'homofobia', 'transfobia', 'lgbtfobia', 'orientacao sexual', 'identidade de genero', 'nao binari'],
     arquivos: ['lgbt/resumo.json'], nota: 'denuncias_12m = denúncias ao Disque 100 do grupo violência contra população LGBTQIA+ (não são casos confirmados; há muita subnotificação); só por estado. PNS 2019 (IBGE): 2,9 milhões de adultos (1,8%) se declararam homossexuais ou bissexuais (1,2% homossexual, 0,7% bissexual, 0,1% outra), 1,1% não sabe e 2,3% não quis responder; o IBGE diz que deve estar abaixo da realidade. O Censo 2022 não perguntou; nenhuma pesquisa oficial nacional contou pessoas trans. Ajuda: Disque 100 (gratuito, 24h, WhatsApp (61) 99611-0100); perigo imediato 190; nome social é direito no SUS. Use linguagem respeitosa; não opine.' },
+  { nome: 'Escolas', pagina: '/educacao/escolas/', palavras: ['escola', 'escolas', 'ideb', 'educacao', 'aluno', 'alunos', 'matricula', 'creche', 'ensino medio', 'ensino fundamental', 'censo escolar', 'saeb', 'professor'],
+    arquivos: [], nota: 'Inep. Censo Escolar: escolas em funcionamento por rede (federal, estadual, municipal, privada), rurais, matrículas por etapa (total, infantil, fundamental, medio, eja, profissional, especial, integral), estrutura_publicas = % das escolas públicas com cada item (internet, internet_alunos, biblioteca, quadra, laboratórios, agua_potavel, esgoto_rede, sem_esgoto, acessibilidade, banheiro_pne, sala_aee, refeitorio). IDEB de 0 a 10 da rede pública (publica; total = todas as redes), etapas anos_iniciais (1º ao 5º), anos_finais (6º ao 9º) e ensino_medio, com a edição anterior. Não diga se é bom ou ruim; compare só com o estado/Brasil quando perguntarem.' },
   { nome: 'Pessoas privadas de liberdade', pagina: '/sociedade/prisoes/', palavras: ['prisao', 'prisoes', 'presidio', 'presos', 'preso ', 'cadeia', 'penitenciaria', 'sistema prisional', 'carcerario', 'carceraria', 'encarcerad', 'superlotacao', 'provisorios', 'sisdepen', 'privadas de liberdade', 'privados de liberdade', 'mortes nas prisoes', 'trafico de drogas', 'remicao'],
     arquivos: ['prisoes/resumo.json'], nota: 'Números descritivos do SISDEPEN (semestral): não diga se é muito ou pouco, nem causas. Presos por vaga acima de 1 = mais pessoas que vagas. Provisórios = sem condenação. Prisão domiciliar é contada à parte. perfil (só do semestre mais recente): idade, raca e instrucao contam só quem tem a informação preenchida (calcule % sobre a soma da lista); crimes e grupos_crime são incidências (uma pessoa pode ter mais de uma) e incluem provisórios; trabalho e estudo em número de pessoas (% sobre presos); obitos do semestre por causa e obitos_por_mil. Use linguagem respeitosa (pessoas presas/privadas de liberdade).' },
   { nome: 'Custo de vida', pagina: '/custo-de-vida/', palavras: ['custo de vida', 'custo da vida', 'vida mais cara', 'vida ficou cara', 'vida ficou mais cara', 'vida esta mais cara', 'vida ta mais cara', 'ficou mais caro', 'tudo subiu', 'esta tudo caro', 'ta tudo caro', 'salario minimo', 'poder de compra', 'carestia', 'quanto subiu'],
@@ -292,6 +294,21 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         }
       }
       partes.push(`### Moradia | página: ${SITE}${tema.pagina} | valores em R$; imoveis = financiados em 12 meses; construcao = custo do m² (SINAPI); casas vazias = Censo\n${JSON.stringify(dados)}`);
+    }
+    if (tema.pagina === '/educacao/escolas/') {
+      const resumo = await baixar('educacao/resumo.json');
+      if (resumo) {
+        const uf = lugar?.estado[0];
+        const dados = { censo_escolar: resumo.ano_censo, ideb_edicao: resumo.ano_ideb, brasil: resumo.brasil };
+        if (uf && resumo.ufs?.[uf]) {
+          dados[uf] = resumo.ufs[uf];
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const doUf = await baixar(`educacao/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) dados[m.nome] = m;
+        }
+        partes.push(`### Escolas | página: ${SITE}${tema.pagina}\n${JSON.stringify(dados)}`);
+      }
     }
     if (tema.pagina === '/saude/leitos/') {
       const resumo = await baixar('leitos/resumo.json');
