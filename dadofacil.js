@@ -85,8 +85,8 @@ const TEMAS = [
   { nome: 'Custo de vida', pagina: '/custo-de-vida/', palavras: ['custo de vida', 'custo da vida', 'vida mais cara', 'vida ficou cara', 'vida ficou mais cara', 'vida esta mais cara', 'vida ta mais cara', 'ficou mais caro', 'tudo subiu', 'esta tudo caro', 'ta tudo caro', 'salario minimo', 'poder de compra', 'carestia', 'quanto subiu'],
     arquivos: ['custo_vida/resumo.json'], nota: 'Cada item tem a própria variação em 12 meses; o site não soma os itens num índice. A inflação de estados sem IPCA próprio é a da região mais próxima (diga qual). A página tem uma calculadora com o consumo da pessoa.' },
   // moradia: o estado e a cidade entram por montarContexto (sem as séries mensais)
-  { nome: 'Moradia', pagina: '/moradia/', palavras: ['imovel', 'imoveis', 'moradia', 'casa propria', 'apartamento', 'financiamento imobiliario', 'financiar casa', 'credito imobiliario', 'minha casa', 'aluguel', 'casas vazias', 'casa vazia', 'imoveis vazios', 'domicilios vagos', 'especulacao imobiliaria', 'mercado imobiliario', 'custo de construcao', 'construir casa', 'metro quadrado', 'sinapi'],
-    arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio nem de aluguel; o site não tem aluguel). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
+  { nome: 'Moradia', pagina: '/moradia/', palavras: ['imovel', 'imoveis', 'moradia', 'casa propria', 'apartamento', 'financiamento imobiliario', 'financiar casa', 'credito imobiliario', 'minha casa', 'aluguel', 'casas vazias', 'casa vazia', 'imoveis vazios', 'domicilios vagos', 'especulacao imobiliaria', 'mercado imobiliario', 'custo de construcao', 'construir casa', 'metro quadrado', 'sinapi', 'reajuste do aluguel', 'reajuste de aluguel', 'igp-m', 'igpm', 'indice do aluguel'],
+    arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio). O site não tem o valor dos aluguéis, só o reajuste (IGP-M/IPCA acumulado em 12 meses, com calculadora na página) e quanto o aluguel subiu no IPCA de cada região (RO usa Rio Branco). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -258,7 +258,10 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
       const casas = l => l && { domicilios_2010: l[0], vagos_2010: l[2], uso_ocasional_2010: l[3], com_morador_2010: l[1],
         domicilios_2022: l[4], vagos_2022: l[6], uso_ocasional_2022: l[7], com_morador_2022: l[5],
         pct_vagos_2010: l[0] ? +(100 * l[2] / l[0]).toFixed(1) : null, pct_vagos_2022: l[4] ? +(100 * l[6] / l[4]).toFixed(1) : null };
-      const dados = { referencias: mor?.referencias, brasil: semSerie(mor?.brasil), casas_vazias_brasil: casas(dom?.brasil) };
+      const eco = await baixar('economia/dolar_inflacao.json');
+      const acum = serie => { const u = (serie || []).slice(-12); return u.length === 12 ? { de: u[0][0], ate: u[11][0], pct: +((u.reduce((f, [, v]) => f * (1 + v / 100), 1) - 1) * 100).toFixed(2) } : null; };
+      const aluguel = eco?.aluguel && { reajuste_igpm_12m: acum(eco.aluguel.igpm), reajuste_ipca_12m: acum(eco.aluguel.ipca), aluguel_residencial_ipca_12m_por_regiao: eco.aluguel.regioes };
+      const dados = { referencias: mor?.referencias, brasil: semSerie(mor?.brasil), casas_vazias_brasil: casas(dom?.brasil), aluguel };
       if (uf) {
         dados[uf] = semSerie(mor?.ufs?.[uf]);
         dados[`casas_vazias_${uf}`] = casas(dom?.ufs?.[uf]);
