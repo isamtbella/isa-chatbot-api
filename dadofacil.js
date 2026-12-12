@@ -80,8 +80,10 @@ const TEMAS = [
     arquivos: ['pcd/resumo.json'], nota: 'Censo 2022 (pessoas de 2 anos ou mais; pct = % com deficiência; tipos em número de pessoas, uma pode ter mais de um). Use "pessoas com deficiência", nunca "deficientes" ou "portadores". A deficiência é bem mais comum entre idosos. Campos tea_* = pessoas com diagnóstico de autismo declarado (tema à parte da deficiência; mede diagnóstico, não quantas pessoas são autistas). Para município, use o bloco do município quando vier.' },
   { nome: 'Dinheiro público', pagina: '/sociedade/dinheiro-publico/', palavras: ['dinheiro publico', 'gasto publico', 'gastos publicos', 'gastou', 'gasta com', 'orcamento', 'investimento publico', 'investimentos', 'prefeitura gasta', 'governo gasta', 'onde vai o dinheiro', 'imposto vai', 'despesa', 'siconfi', 'contas publicas'],
     arquivos: ['gastos/resumo.json'], nota: 'Despesas liquidadas do ano (DCA, SICONFI), em R$, por função: códigos em "funcoes". Estados em "estados", capitais em "capitais"; outras prefeituras estão na página. Não julgue se o gasto é bom ou ruim; os mínimos legais de saúde e educação são sobre a receita de impostos, não dá para conferir com estes números.' },
-  { nome: 'Portos e rios', pagina: '/transporte/portos-e-rios/', palavras: ['porto', 'portos', 'terminal portuario', 'hidrovia', 'hidrovias', 'transporte fluvial', 'transporte pelos rios', 'navegacao', 'balsa', 'balsas', 'barcaca', 'barcacas', 'antaq', 'cabotagem', 'carga pelo rio', 'escoamento', 'rio madeira'],
+  { nome: 'Portos e rios', pagina: '/transporte/portos-e-rios/', palavras: [' portos', ' porto de ', ' porto do ', ' porto da ', ' porto organizado', 'terminal portuario', 'hidrovia', 'hidrovias', 'transporte fluvial', 'transporte pelos rios', 'navegacao', 'balsa', 'balsas', 'barcaca', 'barcacas', 'antaq', 'cabotagem', 'carga pelo rio', 'escoamento', 'rio madeira'],
     arquivos: [], nota: 'ANTAQ, Estatístico Aquaviário: carga (toneladas) embarcada ou desembarcada nos portos e terminais, últimos 12 meses completos; interior = pelos rios; o mesmo transporte conta no porto de saída e no de chegada. Não há dado de passageiros. A navegação depende do nível dos rios (página /meio-ambiente/rios/), mas não atribua causas a uma variação.' },
+  { nome: 'Leitos de hospital', pagina: '/saude/leitos/', palavras: ['leito', 'leitos', ' uti ', 'terapia intensiva', 'internacao', 'internar', 'vaga em hospital', 'vagas em hospital', 'hospitais'],
+    arquivos: [], nota: 'CNES (cadastro de hospitais do Ministério da Saúde): leitos que EXISTEM no cadastro, não ocupados ou livres agora; não diga se há vaga. leitos = internação (gerais), uti à parte; *_sus = disponíveis para o SUS; por_mil = leitos por mil moradores; uti_por_10mil = UTI por 10 mil moradores (Censo 2022). Não diga se é muito ou pouco. Para saber onde ir agora, indique a página Unidades de saúde.' },
   { nome: 'Pessoas privadas de liberdade', pagina: '/sociedade/prisoes/', palavras: ['prisao', 'prisoes', 'presidio', 'presos', 'preso ', 'cadeia', 'penitenciaria', 'sistema prisional', 'carcerario', 'carceraria', 'encarcerad', 'superlotacao', 'provisorios', 'sisdepen', 'privadas de liberdade', 'privados de liberdade'],
     arquivos: ['prisoes/resumo.json'], nota: 'Números descritivos do SISDEPEN (semestral): não diga se é muito ou pouco, nem causas. Presos por vaga acima de 1 = mais pessoas que vagas. Provisórios = sem condenação. Prisão domiciliar é contada à parte.' },
   { nome: 'Custo de vida', pagina: '/custo-de-vida/', palavras: ['custo de vida', 'custo da vida', 'vida mais cara', 'vida ficou cara', 'vida ficou mais cara', 'vida esta mais cara', 'vida ta mais cara', 'ficou mais caro', 'tudo subiu', 'esta tudo caro', 'ta tudo caro', 'salario minimo', 'poder de compra', 'carestia', 'quanto subiu'],
@@ -286,6 +288,23 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         }
       }
       partes.push(`### Moradia | página: ${SITE}${tema.pagina} | valores em R$; imoveis = financiados em 12 meses; construcao = custo do m² (SINAPI); casas vazias = Censo\n${JSON.stringify(dados)}`);
+    }
+    if (tema.pagina === '/saude/leitos/') {
+      const resumo = await baixar('leitos/resumo.json');
+      if (resumo) {
+        const uf = lugar?.estado[0];
+        const semSerie = b => b && (({ serie, ...r }) => ({ ...r, ultimos_meses: serie?.slice(-13).filter((_, i, a) => i === 0 || i === a.length - 1).map(([mes, leitos, leitos_sus, uti, uti_sus]) => ({ mes, leitos, leitos_sus, uti, uti_sus })) }))(b);
+        const dados = { cadastro_de: resumo.ref, brasil: semSerie(resumo.brasil) };
+        if (uf && resumo.ufs?.[uf]) {
+          dados[uf] = semSerie(resumo.ufs[uf]);
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const doUf = await baixar(`leitos/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) dados[m.nome] = { ...m, hospitais: m.hospitais.slice(0, 8).map(([nome, leitos, leitos_sus, uti, uti_sus, tipo]) => ({ nome, leitos, leitos_sus, uti, uti_sus, tipo })) };
+          else if (lugar.cidade) dados[lugar.cidade.nome] = 'nenhum hospital com leito no cadastro';
+        }
+        partes.push(`### Leitos de hospital | página: ${SITE}${tema.pagina} | leitos; ultimos_meses = há 12 meses e o mais recente\n${JSON.stringify(dados)}`);
+      }
     }
     if (tema.pagina === '/transporte/portos-e-rios/') {
       const resumo = await baixar('portos/resumo.json');
