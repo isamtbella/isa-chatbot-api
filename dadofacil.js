@@ -76,6 +76,8 @@ const TEMAS = [
   // laboratório dos estados: pares e parecidos entram por montarContexto
   { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
     arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste. Não use as palavras rho nem distância: diga a força em palavras (abaixo de 0,2 quase nenhuma, até 0,4 fraca, até 0,7 moderada, acima forte) e se é no mesmo sentido ou contrário; a distância dos estados parecidos vira "diferença média de N posições em 100" (distância × 100, sem casas decimais). Em pergunta sobre estados parecidos, o link é /laboratorio/estados-parecidos/.' },
+  { nome: 'Ruas e calçadas', pagina: '/meio-ambiente/ruas-e-calcadas/', palavras: ['arboriza', 'arvore', 'arvores', 'sombra na rua', 'calcada', 'calcadas', 'rampa', 'cadeirante', 'acessibilidade', 'iluminacao publica', 'iluminacao da rua', 'poste de luz', 'asfalto', 'pavimenta', 'rua de terra', 'ruas de terra', 'bueiro', 'boca de lobo', 'ciclovia', 'ciclofaixa', 'ponto de onibus', 'entorno'],
+    arquivos: ['entorno/resumo.json'], nota: 'Censo 2022 (IBGE), Pesquisa Urbanística do Entorno: % de MORADORES das áreas urbanas que vivem em ruas com cada item (não % de ruas); áreas rurais ficam de fora. arvores_1 = ruas com pelo menos uma árvore (o IBGE chama de via arborizada); arvores_0, arvores_1_2, arvores_3_4, arvores_5 = faixas de árvores no trecho da rua; sem_obstaculo = calçada sem obstáculo; bicicleta = via sinalizada para bicicleta; onibus = ponto de ônibus ou van na rua. Não diga se é bom ou ruim. Pedidos de poda, plantio, iluminação ou calçada vão para a prefeitura.' },
   { nome: 'Pessoas com deficiência', pagina: '/sociedade/pessoas-com-deficiencia/', palavras: ['deficiencia', 'deficiente', 'pcd', 'cadeirante', 'cego', 'surdo', 'acessibilidade', 'mobilidade reduzida', 'dificuldade para enxergar', 'dificuldade para andar', 'autismo', 'autista', 'autistas', 'espectro autista', ' tea '],
     arquivos: ['pcd/resumo.json'], nota: 'Censo 2022 (pessoas de 2 anos ou mais; pct = % com deficiência; tipos em número de pessoas, uma pode ter mais de um). Use "pessoas com deficiência", nunca "deficientes" ou "portadores". A deficiência é bem mais comum entre idosos. Campos tea_* = pessoas com diagnóstico de autismo declarado (tema à parte da deficiência; mede diagnóstico, não quantas pessoas são autistas). Para município, use o bloco do município quando vier.' },
   { nome: 'Dinheiro público', pagina: '/sociedade/dinheiro-publico/', palavras: ['dinheiro publico', 'gasto publico', 'gastos publicos', 'gastou', 'gasta com', 'orcamento', 'investimento publico', 'investimentos', 'prefeitura gasta', 'governo gasta', 'onde vai o dinheiro', 'imposto vai', 'despesa', 'siconfi', 'contas publicas'],
@@ -357,6 +359,13 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         else if (uf) dados[uf] = 'sem portos ou terminais com carga declarada à ANTAQ';
         partes.push(`### Portos e rios | página: ${SITE}${tema.pagina} | toneladas\n${JSON.stringify(dados)}`);
       }
+    }
+    if (tema.pagina === '/meio-ambiente/ruas-e-calcadas/' && lugar) {
+      const uf = lugar.estado[0];
+      const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+      const doUf = await baixar(`entorno/uf/${uf}.json`);
+      const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+      if (m) partes.push(`### Ruas e calçadas em ${m.nome} (${uf}) | página: ${SITE}${tema.pagina} (escolher o estado e o município) | Censo 2022; % dos moradores urbanos\n${JSON.stringify(m)}`);
     }
     if (tema.pagina === '/sociedade/pessoas-com-deficiencia/' && lugar) {
       const uf = lugar.estado[0];
