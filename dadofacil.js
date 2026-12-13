@@ -88,6 +88,8 @@ const TEMAS = [
     arquivos: ['lgbt/resumo.json'], nota: 'denuncias_12m = denúncias ao Disque 100 do grupo violência contra população LGBTQIA+ (não são casos confirmados; há muita subnotificação); só por estado. PNS 2019 (IBGE): 2,9 milhões de adultos (1,8%) se declararam homossexuais ou bissexuais (1,2% homossexual, 0,7% bissexual, 0,1% outra), 1,1% não sabe e 2,3% não quis responder; o IBGE diz que deve estar abaixo da realidade. O Censo 2022 não perguntou; nenhuma pesquisa oficial nacional contou pessoas trans. Ajuda: Disque 100 (gratuito, 24h, WhatsApp (61) 99611-0100); perigo imediato 190; nome social é direito no SUS. Use linguagem respeitosa; não opine.' },
   { nome: 'Escolas', pagina: '/educacao/escolas/', palavras: ['escola', 'escolas', 'ideb', 'educacao', 'aluno', 'alunos', 'matricula', 'creche', 'ensino medio', 'ensino fundamental', 'censo escolar', 'saeb', 'professor'],
     arquivos: [], nota: 'Inep. Censo Escolar: escolas em funcionamento por rede (federal, estadual, municipal, privada), rurais, matrículas por etapa (total, infantil, fundamental, medio, eja, profissional, especial, integral), estrutura_publicas = % das escolas públicas com cada item (internet, internet_alunos, biblioteca, quadra, laboratórios, agua_potavel, esgoto_rede, sem_esgoto, acessibilidade, banheiro_pne, sala_aee, refeitorio). IDEB de 0 a 10 da rede pública (publica; total = todas as redes), etapas anos_iniciais (1º ao 5º), anos_finais (6º ao 9º) e ensino_medio, com a edição anterior. Não diga se é bom ou ruim; compare só com o estado/Brasil quando perguntarem.' },
+  { nome: 'Segurança pública', pagina: '/sociedade/seguranca-publica/', palavras: ['homicidio', 'homicidios', 'assassinato', 'assassinatos', 'feminicidio', 'latrocinio', 'violencia', 'violento', 'violenta', 'criminalidade', 'crimes', 'crime ', 'seguranca publica', 'mortes violentas', 'estupro', 'roubo de carro', 'roubo de moto', 'roubo de veiculo', 'furto de veiculo', 'carro roubado', 'moto roubada', 'desaparecid', 'sinesp', 'mortes no transito', 'morte no transito'],
+    arquivos: [], nota: 'Sinesp VDE (Ministério da Justiça): casos REGISTRADOS pelas polícias dos estados e lançados por cada estado; não inclui PF e PRF (por isso mortes no trânsito não incluem rodovias federais; para rodovias federais indique a página Rodovias). ultimos12 = 12 meses de "de" a "ate"; anteriores12 = os 12 meses antes; anual = anos completos; taxa = por 100 mil moradores (Censo 2022). Homicídio, feminicídio, latrocínio, lesão seguida de morte, tentativa de homicídio e trânsito contam vítimas; roubo e furto de veículo contam ocorrências; desaparecidos/localizados contam pessoas. Estupro é muito subnotificado. Números descritivos: não diga se o lugar é perigoso ou seguro, nem causas, nem compare com juízo de valor; diferenças podem vir da forma de registrar de cada estado. Em perigo: 190; violência contra a mulher: Ligue 180.' },
   { nome: 'Pessoas privadas de liberdade', pagina: '/sociedade/prisoes/', palavras: ['prisao', 'prisoes', 'presidio', 'presos', 'preso ', 'cadeia', 'penitenciaria', 'sistema prisional', 'carcerario', 'carceraria', 'encarcerad', 'superlotacao', 'provisorios', 'sisdepen', 'privadas de liberdade', 'privados de liberdade', 'mortes nas prisoes', 'trafico de drogas', 'remicao'],
     arquivos: ['prisoes/resumo.json'], nota: 'Números descritivos do SISDEPEN (semestral): não diga se é muito ou pouco, nem causas. Presos por vaga acima de 1 = mais pessoas que vagas. Provisórios = sem condenação. Prisão domiciliar é contada à parte. perfil (só do semestre mais recente): idade, raca e instrucao contam só quem tem a informação preenchida (calcule % sobre a soma da lista); crimes e grupos_crime são incidências (uma pessoa pode ter mais de uma) e incluem provisórios; trabalho e estudo em número de pessoas (% sobre presos); obitos do semestre por causa e obitos_por_mil. Use linguagem respeitosa (pessoas presas/privadas de liberdade).' },
   { nome: 'Custo de vida', pagina: '/custo-de-vida/', palavras: ['custo de vida', 'custo da vida', 'vida mais cara', 'vida ficou cara', 'vida ficou mais cara', 'vida esta mais cara', 'vida ta mais cara', 'ficou mais caro', 'tudo subiu', 'esta tudo caro', 'ta tudo caro', 'salario minimo', 'poder de compra', 'carestia', 'quanto subiu'],
@@ -325,6 +327,21 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
           else if (lugar.cidade) dados[lugar.cidade.nome] = 'nenhum hospital com leito no cadastro';
         }
         partes.push(`### Leitos de hospital | página: ${SITE}${tema.pagina} | leitos; ultimos_meses = há 12 meses e o mais recente\n${JSON.stringify(dados)}`);
+      }
+    }
+    if (tema.pagina === '/sociedade/seguranca-publica/') {
+      const resumo = await baixar('seguranca/resumo.json');
+      if (resumo) {
+        const uf = lugar?.estado[0];
+        const dados = { de: resumo.de, ate: resumo.ate, brasil: resumo.brasil };
+        if (uf && resumo.ufs?.[uf]) {
+          dados[uf] = resumo.ufs[uf];
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const doUf = await baixar(`seguranca/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) dados[m.nome] = { ...m, ultimos12: 'de ' + resumo.de + ' a ' + resumo.ate, homicidio_anual: m.anual, anual: undefined };
+        }
+        partes.push(`### Segurança pública | página: ${SITE}${tema.pagina} | registros policiais; municípios: vítimas nos últimos 12 meses (homicidio_ant = 12 meses anteriores)\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/transporte/portos-e-rios/') {
