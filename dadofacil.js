@@ -76,6 +76,8 @@ const TEMAS = [
   // laboratório dos estados: pares e parecidos entram por montarContexto
   { nome: 'O que anda junto e estados parecidos (Laboratório)', pagina: '/laboratorio/o-que-anda-junto/', palavras: ['anda junto', 'andam juntos', 'correlac', 'tem relacao', 'relacao entre', 'estado parecido', 'estados parecidos', 'parecido com', 'parecidos com', 'mais parecido', 'semelhante', 'perfil parecido'],
     arquivos: [], nota: 'Andar junto não é causa: dois temas podem subir juntos por causa de uma terceira coisa. Com 27 estados, só relações fortes passam no teste. Não use as palavras rho nem distância: diga a força em palavras (abaixo de 0,2 quase nenhuma, até 0,4 fraca, até 0,7 moderada, acima forte) e se é no mesmo sentido ou contrário; a distância dos estados parecidos vira "diferença média de N posições em 100" (distância × 100, sem casas decimais). Em pergunta sobre estados parecidos, o link é /laboratorio/estados-parecidos/.' },
+  { nome: 'Frota de veículos', pagina: '/transporte/frota/', palavras: ['frota', 'veiculos', 'veiculo', 'carros', 'quantos carros', 'motos', 'motocicleta', 'carro eletrico', 'carros eletricos', 'eletricos', 'hibrido', 'hibridos', 'detran', 'emplacad', 'renavam', 'caminhoes', 'onibus'],
+    arquivos: ['frota/resumo.json'], nota: 'Senatran (Renavam): frota REGISTRADA no mês "mes", no município do endereço do dono (inclui veículos parados não baixados). total; automoveis = carros; motos = motocicleta+motoneta+ciclomotor; caminhonetes = caminhonete+camioneta+utilitário; caminhoes; onibus = ônibus+micro-ônibus; eletricos = elétricos e híbridos; por_mil e carros_por_mil = por mil moradores (Censo 2022); ha_um_ano = frota no mesmo mês do ano anterior; anual = [ano, frota em dezembro] (só anos publicados). IPVA, multas e licenciamento: Detran do estado.' },
   { nome: 'Internet e celular', pagina: '/sociedade/internet/', palavras: ['internet', 'banda larga', 'fibra', 'wi-fi', 'wifi', 'provedor', 'provedores', 'operadora', 'operadoras', 'celular', 'linhas moveis', 'chip', 'anatel', 'velocidade da internet', 'mbps', '4g', '5g'],
     arquivos: ['internet/resumo.json'], nota: 'Anatel. acessos = assinaturas de internet fixa (casas e empresas) no mês "mes"; por100 = acessos por 100 moradores (Censo 2022); fibra = % por fibra óptica (FTTH/FTTB); rapida = % acima de 34 Mbps (faixa mais alta divulgada); empresas = prestadoras com acesso; principais = [empresa, % dos acessos]; densidade_fixa e densidade_movel = [mês, acessos por 100 habitantes] calculadas pela Anatel; celular_por100 = linhas de celular por 100 habitantes (passa de 100 porque há quem tenha mais de um chip). Não há dado de celular por município. Não recomende empresa. Reclamação: primeiro a empresa, depois Anatel 1331 ou consumidor.gov.br.' },
   { nome: 'Energia solar', pagina: '/meio-ambiente/energia-solar/', palavras: ['solar', 'painel solar', 'paineis solares', 'placa solar', 'placas solares', 'fotovoltaic', 'geracao distribuida', 'energia propria', 'microgeracao', 'minigeracao', 'fazenda solar'],
@@ -363,6 +365,13 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         else if (uf) dados[uf] = 'sem portos ou terminais com carga declarada à ANTAQ';
         partes.push(`### Portos e rios | página: ${SITE}${tema.pagina} | toneladas\n${JSON.stringify(dados)}`);
       }
+    }
+    if (tema.pagina === '/transporte/frota/' && lugar) {
+      const uf = lugar.estado[0];
+      const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+      const doUf = await baixar(`frota/uf/${uf}.json`);
+      const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+      if (m) partes.push(`### Frota de veículos em ${m.nome} (${uf}) | página: ${SITE}${tema.pagina} | mês ${doUf.mes}\n${JSON.stringify(m)}`);
     }
     if (tema.pagina === '/sociedade/internet/' && lugar) {
       const uf = lugar.estado[0];
