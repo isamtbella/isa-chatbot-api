@@ -82,6 +82,8 @@ const TEMAS = [
     arquivos: ['internet/resumo.json'], nota: 'Anatel. acessos = assinaturas de internet fixa (casas e empresas) no mês "mes"; por100 = acessos por 100 moradores (Censo 2022); fibra = % por fibra óptica (FTTH/FTTB); rapida = % acima de 34 Mbps (faixa mais alta divulgada); empresas = prestadoras com acesso; principais = [empresa, % dos acessos]; densidade_fixa e densidade_movel = [mês, acessos por 100 habitantes] calculadas pela Anatel; celular_por100 = linhas de celular por 100 habitantes (passa de 100 porque há quem tenha mais de um chip). Não há dado de celular por município. Não recomende empresa. Reclamação: primeiro a empresa, depois Anatel 1331 ou consumidor.gov.br.' },
   { nome: 'Bolsa Família', pagina: '/sociedade/bolsa-familia/', palavras: ['bolsa familia', 'bolsa-familia', 'auxilio brasil', 'cadunico', 'cad unico', 'cadastro unico', 'transferencia de renda', 'beneficio social', 'programa social', ' nis ', 'caixa tem'],
     arquivos: ['bolsa-familia/resumo.json'], nota: 'MDS, MI Social / VIS DATA, folha de pagamento do mês "mes". familias = famílias que receberam; pessoas = pessoas nessas famílias; valor = total pago no mês (R$); medio = valor ÷ famílias (R$ por família); por100 = pessoas por 100 moradores (Censo 2022); variacao12 = % de mudança nas famílias contra o mesmo mês do ano anterior; serie = [mês, famílias, valor]. São totais por município, sem dados de pessoas: não consulte nem diga se alguém recebe. Para entrar: Cadastro Único no CRAS da prefeitura; datas e situação: app Bolsa Família ou Caixa Tem; dúvidas: telefone 121. Não opine se o programa é bom ou ruim nem se o número é alto ou baixo; compare só com o estado/Brasil quando perguntarem.' },
+  { nome: 'Progresso social (IPS)', pagina: '/sociedade/progresso-social/', palavras: ['progresso social', ' ips ', 'indice de progresso', 'qualidade de vida', 'bem-estar da cidade', 'bem estar da cidade', ' idh ', 'desenvolvimento humano', 'melhor cidade para morar', 'pior cidade', 'ranking de cidades', 'ranking das cidades'],
+    arquivos: [], nota: 'IPS Brasil (Imazon e parceiros), edição "edicao": notas de 0 a 100 (maior = melhor) do Índice de Progresso Social; ips = nota geral; dimensoes e componentes = notas por área (os indicadores de cada componente estão na página). Estado e Brasil = média SIMPLES das notas dos municípios (não é a nota oficial do estado no relatório do IPS). O IPS mede resultados sociais e ambientais, sem renda nem PIB; NÃO é o IDH (o site não tem IDH; se perguntarem do IDH, diga isso e explique a diferença em uma frase). As edições 2024, 2025 e 2026 não são estritamente comparáveis: não fale em "melhorou/piorou". NÃO faça ranking, não diga posição, não liste melhores ou piores cidades nem estados, mesmo se pedirem (diga que o site compara cada lugar com a média do estado e do Brasil e que a lista completa está no site do IPS: https://ipsbrasil.org.br/explore/data). Compare só com a média do estado/Brasil, em pontos, sem juízo de valor sobre o lugar ou os governantes.' },
   { nome: 'Energia solar', pagina: '/meio-ambiente/energia-solar/', palavras: ['solar', 'painel solar', 'paineis solares', 'placa solar', 'placas solares', 'fotovoltaic', 'geracao distribuida', 'energia propria', 'microgeracao', 'minigeracao', 'fazenda solar'],
     arquivos: ['solar/resumo.json'], nota: 'ANEEL, micro e minigeração distribuída, só fonte solar: sistemas registrados nas distribuidoras (painéis em telhados, terrenos e fazendas solares; usinas grandes ficam de fora). sistemas = quantidade; mw = potência instalada (municípios: kw); ucs = contas de luz que recebem os créditos; por_mil = sistemas por mil moradores (Censo 2022); classes = [sistemas, MW] por tipo (residencial = casas; outros = poder público e demais); por_ano = [ano, novos sistemas, MW] pelo ano de registro; ultimos12 = novos nos 12 meses. Não diga se vale a pena instalar nem dê preço; sugira pedir mais de um orçamento.' },
   { nome: 'Ruas e calçadas', pagina: '/meio-ambiente/ruas-e-calcadas/', palavras: ['arboriza', 'arvore', 'arvores', 'sombra na rua', 'calcada', 'calcadas', 'rampa', 'cadeirante', 'acessibilidade', 'iluminacao publica', 'iluminacao da rua', 'poste de luz', 'asfalto', 'pavimenta', 'rua de terra', 'ruas de terra', 'bueiro', 'boca de lobo', 'ciclovia', 'ciclofaixa', 'ponto de onibus', 'entorno'],
@@ -358,6 +360,27 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
           if (m) dados[m.nome] = enxuto(m);
         }
         partes.push(`### Vacinação | página: ${SITE}${tema.pagina} | doses aplicadas nos moradores; por100 = doses por 100 moradores (não é % de vacinados)\n${JSON.stringify(dados)}`);
+      }
+    }
+    if (tema.pagina === '/sociedade/progresso-social/') {
+      const resumo = await baixar('ips/resumo.json');
+      if (resumo) {
+        const est = resumo.estrutura || [];
+        const comps = est.flatMap(d => d.componentes.map(c => c.nome));
+        const enxuto = b => b && { ips: b.ips,
+          dimensoes: Object.fromEntries(est.map((d, i) => [d.nome, b.d?.[i] ?? null])),
+          componentes: Object.fromEntries(comps.map((n, i) => [n, b.c?.[i] ?? null])),
+          ...(b.municipios ? { municipios_na_media: b.municipios } : {}) };
+        const dados = { edicao: resumo.edicao, media_brasil: enxuto(resumo.brasil) };
+        const uf = lugar?.estado[0];
+        if (uf && resumo.ufs?.[uf]) {
+          dados[`media_${uf}`] = enxuto(resumo.ufs[uf]);
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const doUf = await baixar(`ips/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) dados[m.nome] = enxuto(m);
+        }
+        partes.push(`### Progresso social (IPS) | página: ${SITE}${tema.pagina} | notas de 0 a 100, maior = melhor; médias = média simples dos municípios; sem ranking\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/sociedade/seguranca-publica/') {
