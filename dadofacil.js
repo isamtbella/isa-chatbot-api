@@ -82,6 +82,8 @@ const TEMAS = [
     arquivos: ['internet/resumo.json'], nota: 'Anatel. acessos = assinaturas de internet fixa (casas e empresas) no mês "mes"; por100 = acessos por 100 moradores (Censo 2022); fibra = % por fibra óptica (FTTH/FTTB); rapida = % acima de 34 Mbps (faixa mais alta divulgada); empresas = prestadoras com acesso; principais = [empresa, % dos acessos]; densidade_fixa e densidade_movel = [mês, acessos por 100 habitantes] calculadas pela Anatel; celular_por100 = linhas de celular por 100 habitantes (passa de 100 porque há quem tenha mais de um chip). Não há dado de celular por município. Não recomende empresa. Reclamação: primeiro a empresa, depois Anatel 1331 ou consumidor.gov.br.' },
   { nome: 'Bolsa Família', pagina: '/sociedade/bolsa-familia/', palavras: ['bolsa familia', 'bolsa-familia', 'auxilio brasil', 'cadunico', 'cad unico', 'cadastro unico', 'transferencia de renda', 'beneficio social', 'programa social', ' nis ', 'caixa tem'],
     arquivos: ['bolsa-familia/resumo.json'], nota: 'MDS, MI Social / VIS DATA, folha de pagamento do mês "mes". familias = famílias que receberam; pessoas = pessoas nessas famílias; valor = total pago no mês (R$); medio = valor ÷ famílias (R$ por família); por100 = pessoas por 100 moradores (Censo 2022); variacao12 = % de mudança nas famílias contra o mesmo mês do ano anterior; serie = [mês, famílias, valor]. São totais por município, sem dados de pessoas: não consulte nem diga se alguém recebe. Para entrar: Cadastro Único no CRAS da prefeitura; datas e situação: app Bolsa Família ou Caixa Tem; dúvidas: telefone 121. Não opine se o programa é bom ou ruim nem se o número é alto ou baixo; compare só com o estado/Brasil quando perguntarem.' },
+  { nome: 'Transporte público', pagina: '/transporte/transporte-publico/', palavras: ['passagem de onibus', 'passagem do onibus', 'preco da passagem', 'valor da passagem', 'reajuste da passagem', 'aumento da passagem', 'tarifa do onibus', 'tarifa de onibus', 'tarifa zero', 'passe livre', 'onibus de graca', 'onibus gratis', 'transporte publico', 'transporte coletivo', 'onibus urbano', 'passagem do metro', 'tarifa do metro', 'metro e trem', 'trem e metro', ' vlt ', ' brt ', 'integracao do onibus', 'bilhete unico'],
+    arquivos: [], nota: 'Passagem: IPCA do IBGE, variação % do preço (desde_jan2020, em_12_meses, no_ano, ultimo_mes), no Brasil e só nas regiões metropolitanas e capitais pesquisadas pelo IBGE. Não é o valor da passagem em reais: se perguntarem o preço em R$, diga que o site mostra quanto subiu e que o valor está na prefeitura ou na empresa de ônibus. Compare com a "Inflação geral (IPCA)" do mesmo lugar. Meses com alta de 3% ou mais costumam ser reajustes, mas o IBGE não informa a data do reajuste. Tarifa zero: mapeamento colaborativo e público (pesquisador Daniel Santini), não é lista oficial; outros levantamentos (como o da NTU) contam números diferentes e algumas cidades voltaram a cobrar, então sugira confirmar com a prefeitura. Seja neutro: não diga se tarifa zero é boa ou ruim e não opine sobre propostas do governo ou do Congresso; se perguntarem, diga que o site mostra os dados.' },
   { nome: 'Brasil no mundo', pagina: '/sociedade/brasil-no-mundo/', palavras: ['brasil no mundo', 'outros paises', 'outro pais', 'paises', 'mundo', 'mundial', 'banco mundial', ' pib ', 'pib per capita', 'pib por pessoa', 'expectativa de vida', 'mortalidade infantil', 'filhos por mulher', 'fecundidade', 'natalidade', 'emissoes', ' co2 ', 'carbono', 'renovave', 'area de floresta', 'cobertura florestal', 'america latina', ' eua ', 'estados unidos', 'argentina', 'chile', 'uruguai', 'paraguai', 'bolivia', 'colombia', 'venezuela', 'mexico', 'canada', 'portugal', 'espanha', 'franca', 'alemanha', 'italia', 'inglaterra', 'reino unido', 'japao', 'china', ' india ', 'russia', 'coreia', 'africa do sul', 'angola', 'mocambique', 'australia'],
     arquivos: [], nota: 'Banco Mundial (World Development Indicators). Cada valor vem como [ano, valor] porque os países publicam em anos diferentes: diga sempre o ano e avise quando os anos comparados forem diferentes. PIB em dólares do ano (câmbio médio); PIB por pessoa em PPC (dólar internacional, corrige a diferença de preços entre países; é média, não é renda de cada pessoa); desemprego = estimativa da OIT (pode diferir da PNAD do IBGE); Mundo e América Latina e Caribe = valores calculados pelo Banco Mundial. Compare só com números ("2 vezes o Brasil", "3 pontos percentuais a mais"), sem dizer se é melhor ou pior. NÃO classifique países (democracia, ditadura, regime, aliado, bloco), NÃO faça resumo geopolítico nem opine sobre governos, mesmo se pedirem: diga que o site compara números. NÃO faça ranking nem diga posição do Brasil ou de outro país: o site mostra os países em ordem alfabética e a lista completa está na página (planilha) e em https://data.worldbank.org. Se o país perguntado não estiver nos DADOS, diga que o chat não achou esse país e indique a página.' },
   { nome: 'Progresso social (IPS)', pagina: '/sociedade/progresso-social/', palavras: ['progresso social', ' ips ', 'indice de progresso', 'qualidade de vida', 'bem-estar da cidade', 'bem estar da cidade', ' idh ', 'desenvolvimento humano', 'melhor cidade para morar', 'pior cidade', 'ranking de cidades', 'ranking das cidades'],
@@ -369,6 +371,42 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
           if (m) dados[m.nome] = enxuto(m);
         }
         partes.push(`### Vacinação | página: ${SITE}${tema.pagina} | doses aplicadas nos moradores; por100 = doses por 100 moradores (não é % de vacinados)\n${JSON.stringify(dados)}`);
+      }
+    }
+    if (tema.pagina === '/transporte/transporte-publico/') {
+      const r = await baixar('transporte-publico/resumo.json');
+      if (r?.passagem) {
+        const nomes = Object.fromEntries((r.passagem.itens || []).map(i => [i.chave, i.nome]));
+        const enxuto = l => l && Object.fromEntries(Object.entries(l.itens || {}).map(([k, v]) =>
+          [nomes[k] || k, { desde_jan2020: v.desde_2020, em_12_meses: v.m12, no_ano: v.ano, ultimo_mes: v.mes }]));
+        const limpo = t => ` ${semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim()} `;
+        const q = limpo(contextoPergunta);
+        const uf = lugar?.estado[0];
+        const locais = r.passagem.locais || [];
+        const br = locais.find(l => l.id === 'BR');
+        const dados = { periodo: `${r.passagem.inicio} a ${r.passagem.fim} (AAAAMM)`, Brasil: enxuto(br), meses_com_alta_forte_do_onibus_Brasil: br?.altas };
+        const area = uf && locais.find(l => l.uf === uf);
+        if (area) {
+          dados[area.nome] = enxuto(area);
+          dados[`meses_com_alta_forte_do_onibus_${area.nome}`] = area.altas;
+        } else if (uf) {
+          dados.observacao = `o IBGE não pesquisa preços de transporte em ${uf}; áreas pesquisadas: ${locais.filter(l => l.id !== 'BR').map(l => l.nome).join(', ')}`;
+        }
+        locais.filter(l => l.id !== 'BR' && l !== area && q.includes(limpo(l.nome.split(' - ')[0]))).slice(0, 3)
+          .forEach(l => { dados[l.nome] = enxuto(l); });
+        const cid = r.tarifa_zero?.cidades || [];
+        const fmt = c => ({ cidade: `${c.nome} (${c.uf})`, desde: c.inicio, o_que_e_gratuito: c.tipo });
+        const tz = { total_de_cidades_no_brasil: cid.length };
+        if (uf) tz[`cidades_em_${uf}`] = cid.filter(c => c.uf === uf).map(fmt);
+        const citadas = cid.filter(c => c.nome.length >= 5 && q.includes(limpo(c.nome))).slice(0, 10);
+        if (citadas.length) tz.citadas_na_pergunta = citadas.map(fmt);
+        const codigo = lugar?.cidade?.codigo ? String(lugar.cidade.codigo) : null;
+        if (codigo) {
+          const m = cid.find(c => c.codigo.slice(0, 6) === codigo.slice(0, 6));
+          tz.cidade_da_pessoa = m ? fmt(m) : 'a cidade escolhida não está na lista de tarifa zero';
+        }
+        dados.tarifa_zero = tz;
+        partes.push(`### Transporte público | página: ${SITE}${tema.pagina} | IPCA: variação % do preço; tarifa zero: mapeamento colaborativo, não oficial\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/sociedade/brasil-no-mundo/') {
