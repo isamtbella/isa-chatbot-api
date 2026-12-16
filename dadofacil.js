@@ -109,6 +109,8 @@ const TEMAS = [
     arquivos: [], nota: 'Valor típico = mediana do valor de compra dos imóveis financiados (não é preço de anúncio). O site não tem o valor dos aluguéis, só o reajuste (IGP-M/IPCA acumulado em 12 meses, com calculadora na página; quando vier conta_para_o_valor_da_pergunta, dê o valor final em R$ já calculado; não peça para a pessoa fazer a conta) e quanto o aluguel subiu no IPCA de cada região (RO usa Rio Branco). Valores em reais da época. Casa vazia (vago) no Censo inclui à venda, para alugar, em reforma ou fechada: o Censo não diz o motivo, então não chame de especulação.' },
   { nome: 'Farmácia Popular', pagina: '/saude/farmacia-popular/', palavras: ['farmacia popular', 'remedio gratis', 'remedio de graca', 'medicamento gratis', 'farmacia', 'remedio'],
     arquivos: ['farmacia/resumo.json'] },
+  { nome: 'Vacinação', pagina: '/saude/vacinacao/', palavras: ['vacina', 'imuniza', 'caderneta de vacin', 'cobertura vacinal', 'doses aplicadas', 'campanha de multivacin'],
+    arquivos: [], nota: 'Ministério da Saúde, SI-PNI (OpenDataSUS): doses REGISTRADAS de "de" a "ate" (12 meses), contadas pelo município onde a pessoa mora. doses_12m = total; por100 = doses por 100 moradores (Censo 2022); uma pessoa toma várias doses, então NÃO é % de vacinados nem cobertura vacinal (a cobertura oficial está nos painéis do Ministério: https://www.gov.br/saude/pt-br/vacinacao/paineis-de-vacinacao). por_vacina = doses por grupo de doença (penta, hexa, DTP, dT e dTpa juntas em Difteria, tétano e coqueluche; soros e imunoglobulinas em Outras vacinas); por_idade = doses por faixa de idade; ultimos_meses = doses por mês (campanhas aumentam alguns meses). Não diga se o lugar vacina bem ou mal nem compare com juízo de valor. Não diga qual vacina a pessoa deve tomar nem se pode tomar: as vacinas do Calendário Nacional são de graça nos postos do SUS (página /saude/postos-de-saude/), a equipe do posto orienta, e as vacinas registradas da pessoa aparecem no Meu SUS Digital.' },
   { nome: 'Absorventes grátis (Dignidade Menstrual)', pagina: '/saude/farmacia-popular/', palavras: ['absorvente', 'menstrua', 'dignidade menstrual', 'pobreza menstrual'],
     arquivos: [], nota: 'Regras conferidas em 12/12/2026 (Nota Técnica Conjunta 403/2025 do Ministério da Saúde): 40 absorventes a cada 56 dias, de graça, nas farmácias do Farmácia Popular. Direito: 10 a 49 anos, no CadÚnico e em pelo menos uma situação: renda familiar até R$ 218 por pessoa; estudante de escola pública com renda até meio salário mínimo por pessoa; situação de rua ou vulnerabilidade extrema; privada de liberdade; adolescente em medida socioeducativa. Vale para mulheres cis, homens trans, pessoas transmasculinas, não binárias e intersexo. Autorização no Meu SUS Digital ou no posto de saúde (UBS); levar autorização, documento com foto e CPF; menores de 16 anos podem retirar sem responsável. O site não tem números de retiradas por estado.' },
   { nome: 'Impostos', pagina: '/impostos/', palavras: ['imposto', 'icms', 'tributo', 'quanto pago de'],
@@ -337,6 +339,25 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
           else if (lugar.cidade) dados[lugar.cidade.nome] = 'nenhum hospital com leito no cadastro';
         }
         partes.push(`### Leitos de hospital | página: ${SITE}${tema.pagina} | leitos; ultimos_meses = há 12 meses e o mais recente\n${JSON.stringify(dados)}`);
+      }
+    }
+    if (tema.pagina === '/saude/vacinacao/') {
+      const resumo = await baixar('vacinacao/resumo.json');
+      if (resumo) {
+        const uf = lugar?.estado[0];
+        const enxuto = b => b && { doses_12m: b.doses, por100: b.por100,
+          por_idade: Object.fromEntries((resumo.faixas || []).map((f, i) => [f, b.idades?.[i] ?? 0])),
+          por_vacina: Object.fromEntries(b.vacinas || []),
+          ...(b.serie ? { ultimos_meses: Object.fromEntries(b.serie.slice(-6)) } : {}) };
+        const dados = { de: resumo.de, ate: resumo.ate, brasil: enxuto(resumo.brasil) };
+        if (uf && resumo.ufs?.[uf]) {
+          dados[uf] = enxuto(resumo.ufs[uf]);
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const doUf = await baixar(`vacinacao/uf/${uf}.json`);
+          const m = doUf?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) dados[m.nome] = enxuto(m);
+        }
+        partes.push(`### Vacinação | página: ${SITE}${tema.pagina} | doses aplicadas nos moradores; por100 = doses por 100 moradores (não é % de vacinados)\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/sociedade/seguranca-publica/') {
