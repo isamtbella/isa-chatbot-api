@@ -82,6 +82,8 @@ const TEMAS = [
     arquivos: ['internet/resumo.json'], nota: 'Anatel. acessos = assinaturas de internet fixa (casas e empresas) no mês "mes"; por100 = acessos por 100 moradores (Censo 2022); fibra = % por fibra óptica (FTTH/FTTB); rapida = % acima de 34 Mbps (faixa mais alta divulgada); empresas = prestadoras com acesso; principais = [empresa, % dos acessos]; densidade_fixa e densidade_movel = [mês, acessos por 100 habitantes] calculadas pela Anatel; celular_por100 = linhas de celular por 100 habitantes (passa de 100 porque há quem tenha mais de um chip). Não há dado de celular por município. Não recomende empresa. Reclamação: primeiro a empresa, depois Anatel 1331 ou consumidor.gov.br.' },
   { nome: 'Bolsa Família', pagina: '/sociedade/bolsa-familia/', palavras: ['bolsa familia', 'bolsa-familia', 'auxilio brasil', 'cadunico', 'cad unico', 'cadastro unico', 'transferencia de renda', 'beneficio social', 'programa social', ' nis ', 'caixa tem'],
     arquivos: ['bolsa-familia/resumo.json'], nota: 'MDS, MI Social / VIS DATA, folha de pagamento do mês "mes". familias = famílias que receberam; pessoas = pessoas nessas famílias; valor = total pago no mês (R$); medio = valor ÷ famílias (R$ por família); por100 = pessoas por 100 moradores (Censo 2022); variacao12 = % de mudança nas famílias contra o mesmo mês do ano anterior; serie = [mês, famílias, valor]. São totais por município, sem dados de pessoas: não consulte nem diga se alguém recebe. Para entrar: Cadastro Único no CRAS da prefeitura; datas e situação: app Bolsa Família ou Caixa Tem; dúvidas: telefone 121. Não opine se o programa é bom ou ruim nem se o número é alto ou baixo; compare só com o estado/Brasil quando perguntarem.' },
+  { nome: 'Brasil no mundo', pagina: '/sociedade/brasil-no-mundo/', palavras: ['brasil no mundo', 'outros paises', 'outro pais', 'paises', 'mundo', 'mundial', 'banco mundial', ' pib ', 'pib per capita', 'pib por pessoa', 'expectativa de vida', 'mortalidade infantil', 'filhos por mulher', 'fecundidade', 'natalidade', 'emissoes', ' co2 ', 'carbono', 'renovave', 'area de floresta', 'cobertura florestal', 'america latina', ' eua ', 'estados unidos', 'argentina', 'chile', 'uruguai', 'paraguai', 'bolivia', 'colombia', 'venezuela', 'mexico', 'canada', 'portugal', 'espanha', 'franca', 'alemanha', 'italia', 'inglaterra', 'reino unido', 'japao', 'china', ' india ', 'russia', 'coreia', 'africa do sul', 'angola', 'mocambique', 'australia'],
+    arquivos: [], nota: 'Banco Mundial (World Development Indicators). Cada valor vem como [ano, valor] porque os países publicam em anos diferentes: diga sempre o ano e avise quando os anos comparados forem diferentes. PIB em dólares do ano (câmbio médio); PIB por pessoa em PPC (dólar internacional, corrige a diferença de preços entre países; é média, não é renda de cada pessoa); desemprego = estimativa da OIT (pode diferir da PNAD do IBGE); Mundo e América Latina e Caribe = valores calculados pelo Banco Mundial. Compare só com números ("2 vezes o Brasil", "3 pontos percentuais a mais"), sem dizer se é melhor ou pior. NÃO classifique países (democracia, ditadura, regime, aliado, bloco), NÃO faça resumo geopolítico nem opine sobre governos, mesmo se pedirem: diga que o site compara números. NÃO faça ranking nem diga posição do Brasil ou de outro país: o site mostra os países em ordem alfabética e a lista completa está na página (planilha) e em https://data.worldbank.org. Se o país perguntado não estiver nos DADOS, diga que o chat não achou esse país e indique a página.' },
   { nome: 'Progresso social (IPS)', pagina: '/sociedade/progresso-social/', palavras: ['progresso social', ' ips ', 'indice de progresso', 'qualidade de vida', 'bem-estar da cidade', 'bem estar da cidade', ' idh ', 'desenvolvimento humano', 'melhor cidade para morar', 'pior cidade', 'ranking de cidades', 'ranking das cidades'],
     arquivos: [], nota: 'IPS Brasil (Imazon e parceiros), edição "edicao": notas de 0 a 100 (maior = melhor) do Índice de Progresso Social; ips = nota geral; dimensoes e componentes = notas por área (os indicadores de cada componente estão na página). Estado e Brasil = média SIMPLES das notas dos municípios (não é a nota oficial do estado no relatório do IPS). O IPS mede resultados sociais e ambientais, sem renda nem PIB; NÃO é o IDH (o site não tem IDH; se perguntarem do IDH, diga isso e explique a diferença em uma frase). As edições 2024, 2025 e 2026 não são estritamente comparáveis: não fale em "melhorou/piorou". NÃO faça ranking, não diga posição, não liste melhores ou piores cidades nem estados, mesmo se pedirem (diga que o site compara cada lugar com a média do estado e do Brasil e que a lista completa está no site do IPS: https://ipsbrasil.org.br/explore/data). Compare só com a média do estado/Brasil, em pontos, sem juízo de valor sobre o lugar ou os governantes.' },
   { nome: 'Energia solar', pagina: '/meio-ambiente/energia-solar/', palavras: ['solar', 'painel solar', 'paineis solares', 'placa solar', 'placas solares', 'fotovoltaic', 'geracao distribuida', 'energia propria', 'microgeracao', 'minigeracao', 'fazenda solar'],
@@ -200,6 +202,13 @@ function acharTemas(pergunta) {
   const p = ` ${semAcento(pergunta).replace(/[?!.,;:]/g, ' ').replace(CIDADES_RIO, 'cidade')} `;
   return TEMAS.filter(t => t.palavras.some(w => p.includes(w)));
 }
+
+// Outros nomes de país (sem acento, minúsculas) para achar o país na pergunta; chave = código ISO de 3 letras
+const APELIDOS_PAISES = {
+  USA: ['eua', 'usa', 'estados unidos da america', 'america do norte'], GBR: ['inglaterra', 'gra bretanha'],
+  NLD: ['holanda'], CZE: ['republica tcheca'], KOR: ['coreia'], RUS: ['federacao russa'], MMR: ['birmania'],
+  CIV: ['costa do marfim'], SWZ: ['suazilandia'], MKD: ['macedonia'], TUR: ['turquia', 'turkiye'],
+};
 
 // ---------- busca dos arquivos, com cache de 10 minutos ----------
 const cache = new Map();
@@ -360,6 +369,28 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
           if (m) dados[m.nome] = enxuto(m);
         }
         partes.push(`### Vacinação | página: ${SITE}${tema.pagina} | doses aplicadas nos moradores; por100 = doses por 100 moradores (não é % de vacinados)\n${JSON.stringify(dados)}`);
+      }
+    }
+    if (tema.pagina === '/sociedade/brasil-no-mundo/') {
+      const resumo = await baixar('mundo/resumo.json');
+      if (resumo) {
+        const enxuto = v => v && Object.fromEntries((resumo.indicadores || []).filter(i => v[i.chave])
+          .map(i => [`${i.nome} (${i.rotulo})`, v[i.chave]]));
+        const dados = { atualizado_pelo_banco_mundial: resumo.atualizado, formato: '[ano, valor]',
+          Brasil: enxuto(resumo.brasil), Mundo: enxuto(resumo.mundo), 'América Latina e Caribe': enxuto(resumo.america_latina) };
+        // países citados na pergunta (nomes mais longos primeiro: "guine bissau" antes de "guine")
+        let q = ` ${semAcento(contextoPergunta).replace(/[^a-z0-9]+/g, ' ')} `;
+        const nomes = (resumo.paises || []).flatMap(p => [semAcento(p.nome).replace(/[^a-z0-9]+/g, ' ').trim(), ...(APELIDOS_PAISES[p.iso3] || [])]
+          .map(n => [n, p])).sort((a, b) => b[0].length - a[0].length);
+        const citados = [];
+        for (const [n, p] of nomes) {
+          if (citados.length >= 4 || !q.includes(` ${n} `)) continue;
+          q = q.split(` ${n} `).join(' ');
+          if (!citados.includes(p)) citados.push(p);
+        }
+        citados.forEach(p => { dados[p.nome] = enxuto(p.v); });
+        if (!citados.length) dados.outros_paises = `nenhum país citado na pergunta; a página compara o Brasil com ${resumo.paises?.length || 0} países`;
+        partes.push(`### Brasil no mundo | página: ${SITE}${tema.pagina} | Banco Mundial; valores [ano, valor]; sem ranking nem classificação de países\n${JSON.stringify(dados)}`);
       }
     }
     if (tema.pagina === '/sociedade/progresso-social/') {
