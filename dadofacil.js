@@ -53,8 +53,8 @@ const TEMAS = [
     arquivos: ['rodovias/resumo.json', 'laboratorio/acidentes.json'] },
   { nome: 'Saneamento', pagina: '/saneamento/', palavras: ['esgoto', 'saneamento', 'agua', 'lixo', 'coleta'],
     arquivos: ['saneamento/resumo.json'] },
-  { nome: 'Enchentes e secas', pagina: '/meio-ambiente/desastres/', palavras: ['enchente', 'seca', 'estiagem', 'alagamento', 'inundac', 'desastre', 'chuva', 'deslizamento', 'enxurrada', 'defesa civil'],
-    arquivos: ['desastres/resumo.json'] },
+  { nome: 'Enchentes e secas', pagina: '/meio-ambiente/desastres/', palavras: ['enchente', 'seca', 'estiagem', 'alagamento', 'inundac', 'desastre', 'chuva', 'deslizamento', 'enxurrada', 'defesa civil', 'cemaden', 'falta de chuva', 'el nino'],
+    arquivos: ['desastres/resumo.json'], nota: 'Desastres: registros da Defesa Civil (Atlas Digital de Desastres), passado. Seca agora: Índice Integrado de Seca do Cemaden (IIS3, últimos 3 meses de chuva, umidade do solo e vegetação), classes 1 = seca excepcional, 2 = extrema, 3 = severa, 4 = moderada, 5 = fraca, 6 = normal; "em seca" no site = moderada ou pior (1 a 4). Seca é em relação ao normal de cada lugar, não é falta de água na torneira. Diga o mês do dado. Não faça previsão do tempo nem de chuva.' },
   { nome: 'Dólar e inflação', pagina: '/economia/dolar-e-inflacao/', palavras: ['dolar', 'inflacao', 'ipca', 'cambio', 'preco subiu', 'carestia'],
     arquivos: ['economia/dolar_inflacao.json'],
     nota: 'O dólar do site é a PTAX, cotação oficial do Banco Central calculada uma vez por dia (média do mercado entre 10h e 13h de Brasília). Diga que é a PTAX e que o valor em tempo real (Google, bancos) pode ser diferente depois desse horário.' },
@@ -597,6 +597,29 @@ async function montarContexto(temas, lugar, contextoPergunta = '') {
         partes.push(`### Unidades de saúde em ${mun.nome} (${lugar.estado[0]}) | página: ${SITE}${tema.pagina} (escolher o estado e a cidade)\n` +
           JSON.stringify({ baixado_em: uf.baixado_em, quantas_por_categoria: mun.contagem, categoria_listada: categoria,
             unidades_listadas: unidades, observacao: 'posto = posto de saúde/UBS (porta de entrada, sem encaminhamento); urgencia = UPA e pronto-socorro; hospital, caps, especializado (precisa de encaminhamento do posto), sangue = hemocentro' }));
+      }
+    }
+    // seca agora (Cemaden): Brasil, estado e a cidade da pessoa
+    if (tema.pagina === '/meio-ambiente/desastres/') {
+      const sec = await baixar('secas/resumo.json');
+      if (sec) {
+        const nomes = sec.classes || {};
+        const contar = c => c && Object.fromEntries(Object.entries(c).map(([k, v]) => [nomes[k] || k, v]));
+        const dados = { mes: sec.mes, brasil_municipios_por_classe: contar(sec.brasil?.atual) };
+        const uf = lugar?.estado[0];
+        if (uf && sec.ufs?.[uf]) {
+          dados[`${uf}_municipios_por_classe`] = contar(sec.ufs[uf].atual);
+          const det = await baixar(`secas/uf/${uf}.json`);
+          const codigo = String(lugar.cidade?.codigo || lugar.estado[4]);
+          const m = det?.municipios?.find(x => String(x.codigo).slice(0, 6) === codigo.slice(0, 6));
+          if (m) {
+            const meses = det.meses || [];
+            dados[m.nome] = { agora: nomes[m.iis3.at(-1)] || 'sem dado', ultimos_6_meses_IIS6: nomes[m.iis6] || 'sem dado',
+              meses_seguidos_com_seca_moderada_ou_pior: m.meses_seca,
+              ultimos_12_meses: meses.slice(-12).map((mes, i) => [mes, nomes[m.iis3.slice(-12)[i]] || 'sem dado']) };
+          }
+        }
+        partes.push(`### Seca agora (Cemaden) | página: ${SITE}${tema.pagina} | Índice Integrado de Seca, últimos 3 meses\n${JSON.stringify(dados)}`);
       }
     }
     // desastres: a lista da cidade fica no arquivo do estado
