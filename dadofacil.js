@@ -244,6 +244,28 @@ function paginaDaCidade(lugar) {
   return null;
 }
 
+// O que cada número da página da cidade mede, em poucas palavras (a nota completa do tema só entra
+// quando a pergunta cita o tema; aqui evita erros como "65% das ruas" em vez de "65% dos moradores")
+const NOTAS_CIDADE = {
+  vacinacao: 'doses aplicadas, não é % de vacinados nem cobertura vacinal',
+  ubs: 'unidades no cadastro do SUS',
+  leitos: 'leitos cadastrados, não vagas livres agora',
+  'bolsa-familia': 'totais do município; não opine se é muito ou pouco',
+  gastos: 'despesas da prefeitura; não julgue se o gasto é bom ou ruim',
+  combustiveis: 'preço médio dos postos pesquisados pela ANP',
+  solar: 'sistemas registrados na ANEEL; não diga se vale a pena instalar',
+  saneamento: '% dos MORADORES, não das casas nem das ruas',
+  secas: 'seca em relação ao normal do lugar; não é falta de água na torneira',
+  desastres: 'registros da Defesa Civil no passado',
+  entorno: '% dos MORADORES das áreas urbanas que vivem em ruas com cada item, não % das ruas',
+  ips: 'nota de 0 a 100 (maior = melhor); não é o IDH',
+  internet: 'assinaturas de internet fixa (casas e empresas)',
+  seguranca: 'casos registrados pelas polícias; não diga se a cidade é perigosa ou segura',
+  pcd: 'diga "pessoas com deficiência"',
+  moradia: 'vago no Censo inclui à venda, para alugar, em reforma ou fechado; não chame de especulação',
+  frota: 'frota registrada no Renavam (inclui veículos parados)',
+};
+
 // "6ª maior nota entre as 52 cidades de Rondônia." sai: o chat não faz ranking de cidades
 const SEM_POSICAO = /\s*(A|O|\d+[ªº]) maior [^.]* entre as \d+ cidades de [^.]*\./g;
 
@@ -258,7 +280,8 @@ async function contextoDaCidade(lugar, temas) {
   const doTema = itens.filter(i => paginasDosTemas.has(i.href));
   const linha = i => {
     const detalhe = (i.detalhe || '').replace(SEM_POSICAO, '').trim().replace(/\.$/, '');
-    return `- ${i.tema}: ${i.titulo} = ${i.valor}${detalhe ? `. ${detalhe}` : ''} (página do tema: ${SITE}${i.href})`;
+    const id = Object.keys(NOTAS_CIDADE).find(k => i.id === k || i.id?.startsWith(`${k}-`));
+    return `- ${i.tema}: ${i.titulo} = ${i.valor}${detalhe ? `. ${detalhe}` : ''}${id ? ` [atenção: ${NOTAS_CIDADE[id]}]` : ''} (página do tema: ${SITE}${i.href})`;
   };
   // pergunta com tema: só os números desse tema (os arquivos do tema entram depois); sem tema: a cidade inteira
   const lista = temas.length ? doTema : itens;
@@ -759,11 +782,13 @@ REGRAS
 - Dados do Laboratório são estimativas experimentais de modelos: diga isso quando usar uma previsão.
 - Se a pergunta for sobre uma cidade e os DADOS do tema só tiverem o estado, responda com o estado e deixe isso claro.
 - Quando houver o bloco "Números da cidade", responda sobre a cidade com esses números, do jeito que estão escritos
-  (não refaça contas), e cite a fonte: diga a base oficial e o período que aparecem no texto (ex.: "segundo o Censo 2022",
+  (não refaça contas), e descreva cada número com o nome que está antes do "=" e respeitando o [atenção: ...]
+  (ex.: "65% dos moradores vivem em rua asfaltada", nunca "65% das ruas"). Cite a fonte: diga a base oficial e o período que aparecem no texto (ex.: "segundo o Censo 2022",
   "pelo Cemaden, em set/2026") e diga que os números estão na página da cidade no Dado Fácil.
   Não diga posição da cidade no estado, não faça ranking de cidades e não diga se os números são bons ou ruins.
   Em pergunta geral sobre a cidade ("como está X?"), escolha 3 ou 4 números variados e convide a abrir a página.
-- Termine com o link da página usada, no formato: Veja mais: <endereço>. Se usou números da cidade, o link é o da página da cidade.
+- Termine com UMA única linha no formato: Veja mais: <endereço>. Não escreva "Veja mais" nem o link em outra parte da resposta.
+  Se usou números da cidade, o link é o da página da cidade.
 - Não dê opinião política nem conselho médico, jurídico ou financeiro. Em dúvida de saúde, oriente procurar uma unidade de saúde.
 - Se a pergunta não for sobre dados públicos, explique em uma frase o que o site cobre.
 
