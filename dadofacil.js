@@ -2,8 +2,9 @@
 // "PERGUNTE AO DADO FÁCIL"
 // Responde perguntas com os números publicados no site Dado Fácil (dado-facil.vercel.app).
 // Funciona como um RAG simples:
-//   1. descobre o lugar (estado ou capital) e os temas da pergunta;
-//   2. busca os arquivos JSON que o site já publica e recorta só o pedaço daquele lugar;
+//   1. descobre o lugar (estado ou cidade, pelo /cidade/indice.json) e os temas da pergunta;
+//   2. busca os números da página da cidade (/cidade/<uf>/<cidade>/dados.json) e os arquivos JSON
+//      que o site já publica, recortando só o pedaço daquele lugar;
 //   3. manda esse recorte para o Gemini com a instrução de responder SÓ com ele, citando a página.
 // Usa uma chave do Gemini SEPARADA (GEMINI_API_KEY_DADOFACIL), para não gastar a cota da IsA,
 // e um limite de perguntas por dia (DADOFACIL_LIMITE_DIA).
@@ -62,7 +63,7 @@ const TEMAS = [
   { nome: 'Nível dos rios', pagina: '/meio-ambiente/rios/', palavras: [' rio ', ' rios ', 'nivel do rio', 'cheia', 'vazante', 'cota do rio', 'regua', 'rio vai subir', 'rio subindo', 'rio descendo'],
     arquivos: ['rios/resumo.json'] },
   // unidades: a lista da cidade (ubs/m/<código>.json) entra por montarContexto
-  { nome: 'Unidades de saúde', pagina: '/saude/postos-de-saude/', palavras: ['posto de saude', 'postinho', 'ubs', 'upa', 'pronto socorro', 'pronto-socorro', 'hospital', 'caps', 'hemocentro', 'doar sangue', 'unidade de saude', 'unidades de saude', 'atendimento do sus', 'pelo sus', 'clinica da familia', 'usf'],
+  { nome: 'Unidades de saúde', pagina: '/saude/postos-de-saude/', palavras: ['posto de saude', 'postos de saude', 'postinho', 'ubs', 'upa', 'pronto socorro', 'pronto-socorro', 'hospital', 'caps', 'hemocentro', 'doar sangue', 'unidade de saude', 'unidades de saude', 'atendimento do sus', 'pelo sus', 'clinica da familia', 'usf'],
     arquivos: ['ubs/resumo.json'] },
   // calor: a capital da pergunta entra por montarContexto (o arquivo tem as 27)
   { nome: 'Temperatura', pagina: '/meio-ambiente/temperatura/', palavras: ['calor', 'quente', 'temperatura', 'sensacao termica', 'graus', 'onda de calor', 'esquentando', 'aquecimento', 'frio', 'friagem', 'gelad', 'geada', 'onda de frio', 'esfriando'],
@@ -132,19 +133,33 @@ const TEMAS_LISTA = TEMAS.map(t => `${t.nome} (${SITE}${t.pagina})`).join('; ');
 
 const semAcento = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-// ---------- cidades: índice montado dos arquivos de desastres (traz quase todos os municípios) ----------
+// ---------- cidades: índice das 5.570 páginas de cidade do site (/cidade/indice.json) ----------
+// Cada entrada do site é [nome, UF, endereço da página, moradores]. Se o índice falhar, usa a lista
+// dos arquivos de desastres (traz quase todos os municípios, com o código do IBGE).
+const chaveCidade = nome => semAcento(nome).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Mesmo endereço que o site gera: "São José do Rio Preto" -> "/cidade/sp/sao-jose-do-rio-preto/". */
+const caminhoCidade = (uf, nome) => `/cidade/${uf.toLowerCase()}/${semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}/`;
+
 let indiceCidades = { em: 0, mapa: new Map() };
 async function carregarCidades() {
   if (indiceCidades.mapa.size && Date.now() - indiceCidades.em < 24 * 3600 * 1000) return indiceCidades.mapa;
   const mapa = new Map();
-  await Promise.all(ESTADOS.map(async e => {
-    const d = await baixar(`desastres/uf/${e[0]}.json`);
-    for (const m of d?.municipios || []) {
-      const chave = semAcento(m.nome).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-      if (!mapa.has(chave)) mapa.set(chave, []);
-      mapa.get(chave).push({ codigo: m.codigo, nome: m.nome, uf: e[0] });
-    }
-  }));
+  const guardar = c => {
+    const chave = chaveCidade(c.nome);
+    if (!mapa.has(chave)) mapa.set(chave, []);
+    mapa.get(chave).push(c);
+  };
+  const indice = await baixar('/cidade/indice.json');
+  if (Array.isArray(indice) && indice.length) {
+    for (const [nome, uf, caminho, pop] of indice) guardar({ codigo: null, nome, uf, caminho, pop: pop || 0 });
+    // cidades com o mesmo nome: a maior primeiro (vale quando a pergunta não diz o estado)
+    for (const lista of mapa.values()) lista.sort((a, b) => b.pop - a.pop);
+  } else {
+    await Promise.all(ESTADOS.map(async e => {
+      const d = await baixar(`desastres/uf/${e[0]}.json`);
+      for (const m of d?.municipios || []) guardar({ codigo: m.codigo, nome: m.nome, uf: e[0], caminho: caminhoCidade(e[0], m.nome) });
+    }));
+  }
   if (mapa.size) indiceCidades = { em: Date.now(), mapa };
   return mapa;
 }
@@ -152,7 +167,12 @@ async function carregarCidades() {
 // Nomes de cidade que também são palavras comuns ("chuva na serra"): só valem com o estado junto, pela página
 const NOMES_COMUNS = new Set(['serra', 'bonito', 'central', 'planalto', 'barra', 'campos', 'alegre', 'aurora', 'triunfo',
   'uniao', 'progresso', 'liberdade', 'paraiso', 'cristal', 'ouro', 'prata', 'amparo', 'castelo', 'esperanca', 'brasil',
-  'estrela', 'jardim', 'lagoa', 'colina', 'cachoeira', 'ipe', 'carmo', 'luz', 'agua boa', 'boa vista do sul']);
+  'estrela', 'jardim', 'lagoa', 'colina', 'cachoeira', 'ipe', 'carmo', 'luz', 'agua boa', 'boa vista do sul', 'bom sucesso', 'nova era',
+  // palavras dos temas que também são cidades ("posto de saúde", "focos de queimadas", "de graça", "na campanha")
+  'saude', 'queimadas', 'bandeira', 'extrema', 'vazante', 'socorro', 'floresta', 'florestal', 'passagem', 'graca', 'quadra',
+  'campanha', 'estacao', 'placas', 'painel', 'datas', 'modelo', 'propria', 'oriente', 'horizonte', 'porto', 'colombia']);
+// Cidades grandes cujo nome também é palavra comum ("na contagem", "da França"): só valem depois de "em" ou com o estado
+const SO_COM_EM = new Set(['contagem', 'franca', 'registro', 'balsas']);
 
 /** Cidade citada depois de "em", "de", "no", "na"... (evita confundir com palavras comuns: Serra, Bonito, Central). */
 function acharCidade(pergunta, mapa, ufPreferida) {
@@ -161,7 +181,11 @@ function acharCidade(pergunta, mapa, ufPreferida) {
   for (const [nome, lista] of mapa) {
     if (nome.length < 3 || (melhor && nome.length <= melhor.nome.length)) continue;
     if (NOMES_COMUNS.has(nome) && !lista.some(c => c.uf === ufPreferida)) continue;
-    if (!new RegExp(` (em|de|no|na|do|da|para|pra|sobre) ${nome} `).test(p)) continue;
+    // nome de uma palavra: depois de "em", "de"... ou no começo da pergunta ("Ji-Paraná tem quantos postos?");
+    // nome composto ("ji parana", "porto velho"): em qualquer lugar ("como está Ji-Paraná?")
+    const antes = nome.includes(' ') ? '' : SO_COM_EM.has(nome) && !lista.some(c => c.uf === ufPreferida) ? ' em'
+      : '(^| (em|de|no|na|do|da|para|pra|sobre))';
+    if (!new RegExp(`${antes} ${nome} `).test(p)) continue;
     melhor = { nome, lista };
   }
   if (!melhor) return null;
@@ -192,12 +216,59 @@ async function acharLugar(pergunta, ufPagina) {
   if (simples && !simples.daPagina && simples.capital) return simples;
   const ufMencionada = simples && !simples.daPagina ? simples.estado[0] : ufPagina;
   const cidade = acharCidade(pergunta, await carregarCidades(), ufMencionada);
+  // estado achado só porque o nome dele está dentro do nome da cidade ("Paraná" em "Ji-Paraná"): vale a cidade
+  if (cidade && simples && !simples.daPagina && simples.estado[0] !== cidade.uf &&
+      ` ${chaveCidade(cidade.nome)} `.includes(` ${chaveCidade(simples.estado[1])} `)) {
+    const outra = acharCidade(pergunta, indiceCidades.mapa, cidade.uf);
+    if (outra) Object.assign(cidade, outra);
+  }
   if (cidade) {
     const estado = ESTADOS.find(e => e[0] === cidade.uf);
-    if (estado[4] === cidade.codigo) return { estado, capital: true };
+    if (estado[4] === cidade.codigo || chaveCidade(estado[3]) === chaveCidade(cidade.nome)) return { estado, capital: true };
+    // o índice do site não traz o código do IBGE: ele vem no dados.json da cidade
+    if (!cidade.codigo) {
+      const perfil = await baixar(`${cidade.caminho}dados.json`);
+      if (perfil?.codigo) cidade.codigo = String(perfil.codigo);
+    }
     return { estado, capital: false, cidade };
   }
   return simples;
+}
+
+// ---------- números da página da cidade (/cidade/<uf>/<cidade>/dados.json) ----------
+/** Endereço da página da cidade da pergunta (cidade citada ou capital citada), ou null. */
+function paginaDaCidade(lugar) {
+  if (!lugar || lugar.daPagina) return null;
+  if (lugar.cidade) return { nome: lugar.cidade.nome, uf: lugar.estado[0], caminho: lugar.cidade.caminho || caminhoCidade(lugar.estado[0], lugar.cidade.nome) };
+  if (lugar.capital) return { nome: lugar.estado[3], uf: lugar.estado[0], caminho: caminhoCidade(lugar.estado[0], lugar.estado[3]) };
+  return null;
+}
+
+// "6ª maior nota entre as 52 cidades de Rondônia." sai: o chat não faz ranking de cidades
+const SEM_POSICAO = /\s*(A|O|\d+[ªº]) maior [^.]* entre as \d+ cidades de [^.]*\./g;
+
+/** Bloco de DADOS com os números da página da cidade; os temas da pergunta vêm primeiro. */
+async function contextoDaCidade(lugar, temas) {
+  const pag = paginaDaCidade(lugar);
+  if (!pag) return null;
+  const perfil = await baixar(`${pag.caminho}dados.json`);
+  if (!perfil?.secoes) return null;
+  const paginasDosTemas = new Set(temas.map(t => t.pagina));
+  const itens = perfil.secoes.flatMap(s => s.itens.map(i => ({ ...i, secao: s.titulo })));
+  const doTema = itens.filter(i => paginasDosTemas.has(i.href));
+  const linha = i => {
+    const detalhe = (i.detalhe || '').replace(SEM_POSICAO, '').trim().replace(/\.$/, '');
+    return `- ${i.tema}: ${i.titulo} = ${i.valor}${detalhe ? `. ${detalhe}` : ''} (página do tema: ${SITE}${i.href})`;
+  };
+  // pergunta com tema: só os números desse tema (os arquivos do tema entram depois); sem tema: a cidade inteira
+  const lista = temas.length ? doTema : itens;
+  return {
+    pagina: `${SITE}${perfil.caminho || pag.caminho}`,
+    texto: `### Números da cidade de ${perfil.nome} (${perfil.uf}) | página da cidade: ${SITE}${perfil.caminho || pag.caminho} | arquivo: ${SITE}${perfil.caminho || pag.caminho}dados.json\n` +
+      `${perfil.pop ? `${perfil.pop.toLocaleString('pt-BR')} moradores (Censo 2022). ` : ''}Números já calculados pelo site para esta cidade; o período e a base oficial de cada um estão no próprio texto.\n` +
+      (lista.length ? lista.map(linha).join('\n') : `(a página da cidade não tem número de ${temas.map(t => t.nome).join(', ')}; use os outros DADOS)`) +
+      (temas.length && doTema.length < itens.length ? `\n(a página da cidade tem também: ${[...new Set(itens.filter(i => !doTema.includes(i)).map(i => i.tema))].join(', ')})` : ''),
+  };
 }
 
 function acharTemas(pergunta) {
@@ -218,7 +289,8 @@ async function baixar(arquivo) {
   const c = cache.get(arquivo);
   if (c && Date.now() - c.em < 10 * 60 * 1000) return c.dados;
   try {
-    const r = await fetch(`${SITE}/dados/${arquivo}`, { signal: AbortSignal.timeout(10000) });
+    // "arquivo.json" fica em /dados/; "/cidade/..." é um endereço do site
+    const r = await fetch(arquivo.startsWith('/') ? `${SITE}${arquivo}` : `${SITE}/dados/${arquivo}`, { signal: AbortSignal.timeout(10000) });
     const dados = r.ok ? await r.json() : null;
     cache.set(arquivo, { dados, em: Date.now() });
     if (cache.size > 200) cache.clear();
@@ -665,7 +737,13 @@ function criarRotas({ callGemini, models, limitaRequisicoes }) {
 
     const lugar = await acharLugar(pergunta, ufPagina);
     const temas = acharTemas(pergunta);
-    const contexto = temas.length ? await montarContexto(temas, lugar, pergunta) : '';
+    // números da página da cidade primeiro (o fim do contexto é o que se corta)
+    const [daCidade, dosTemas] = await Promise.all([
+      contextoDaCidade(lugar, temas),
+      temas.length ? montarContexto(temas, lugar, pergunta) : '',
+    ]);
+    let contexto = [daCidade?.texto, dosTemas].filter(Boolean).join('\n\n');
+    if (contexto.length > MAX_CONTEXTO) contexto = contexto.slice(0, MAX_CONTEXTO) + '\n[dados cortados por tamanho]';
 
     const sistema = `
 Você é o assistente do Dado Fácil, um site que explica dados públicos oficiais do Brasil em linguagem simples.
@@ -675,12 +753,17 @@ REGRAS
 - Use SOMENTE os números dos DADOS abaixo. Nunca invente, nunca estime e nunca use conhecimento de fora.
 - Diga de quando é o dado (mês, semana ou data que aparece nos DADOS).
 - Se os DADOS não tiverem a resposta, diga que o chat não encontrou esse dado e indique a página do site mais próxima.
-  Nunca diga que o site não tem dados de cidades: as páginas de enchentes e secas e de unidades de saúde têm todas as
+  Nunca diga que o site não tem dados de cidades: todas as 5.570 cidades têm página própria (${SITE}/cidade/), as páginas de enchentes e secas e de unidades de saúde têm todas as
   cidades, a de combustíveis tem as principais, a de rios tem as estações de cada estado, e as de dengue, voos, temperatura e
   qualidade do ar têm as capitais.
 - Dados do Laboratório são estimativas experimentais de modelos: diga isso quando usar uma previsão.
 - Se a pergunta for sobre uma cidade e os DADOS do tema só tiverem o estado, responda com o estado e deixe isso claro.
-- Termine com o link da página usada, no formato: Veja mais: <endereço>.
+- Quando houver o bloco "Números da cidade", responda sobre a cidade com esses números, do jeito que estão escritos
+  (não refaça contas), e cite a fonte: diga a base oficial e o período que aparecem no texto (ex.: "segundo o Censo 2022",
+  "pelo Cemaden, em set/2026") e diga que os números estão na página da cidade no Dado Fácil.
+  Não diga posição da cidade no estado, não faça ranking de cidades e não diga se os números são bons ou ruins.
+  Em pergunta geral sobre a cidade ("como está X?"), escolha 3 ou 4 números variados e convide a abrir a página.
+- Termine com o link da página usada, no formato: Veja mais: <endereço>. Se usou números da cidade, o link é o da página da cidade.
 - Não dê opinião política nem conselho médico, jurídico ou financeiro. Em dúvida de saúde, oriente procurar uma unidade de saúde.
 - Se a pergunta não for sobre dados públicos, explique em uma frase o que o site cobre.
 
@@ -690,7 +773,7 @@ Lugar entendido na pergunta: ${!lugar ? 'nenhum (use Brasil)'
   : `${lugar.estado[1]} (${lugar.estado[0]})${lugar.capital ? `, capital ${lugar.estado[3]}` : ''}${lugar.daPagina ? ' (estado escolhido no site)' : ''}`}.
 
 DADOS
-${contexto || '(nenhum tema do site reconhecido na pergunta)'}
+${contexto || `(nenhum tema do site reconhecido na pergunta${paginaDaCidade(lugar) ? `; a página da cidade está em ${SITE}${paginaDaCidade(lugar).caminho}` : ''})`}
 `;
     const payload = {
       system_instruction: { parts: [{ text: sistema }] },
@@ -703,7 +786,8 @@ ${contexto || '(nenhum tema do site reconhecido na pergunta)'}
       for (let tentativa = 1; tentativa <= 2; tentativa++) {
         const r = await callGemini(model, p, API_KEY);
         if (r.text) {
-          return res.json({ ok: true, resposta: r.text, temas: temas.map(t => ({ nome: t.nome, pagina: t.pagina })) });
+          return res.json({ ok: true, resposta: r.text, temas: temas.map(t => ({ nome: t.nome, pagina: t.pagina })),
+            ...(daCidade ? { cidade: daCidade.pagina } : {}) });
         }
         console.error(`DADO FÁCIL (${model}, tentativa ${tentativa}):`, r.error);
         if (r.status === 400 && /thinking/i.test(r.error || '') && p.generationConfig.thinkingConfig) {
@@ -719,4 +803,4 @@ ${contexto || '(nenhum tema do site reconhecido na pergunta)'}
   return router;
 }
 
-module.exports = { criarRotas, acharLugar, acharCidade, acharTemas, recortar, montarContexto };
+module.exports = { criarRotas, acharLugar, acharCidade, acharTemas, recortar, montarContexto, contextoDaCidade, caminhoCidade };
